@@ -36,13 +36,17 @@ class MigrateLocationFields extends UpdateScript
         return is_string($value = Arr::get($data, $key)) && filled($value);
     }
 
+    private function locationIsUrl(array $data): bool
+    {
+        return $this->filledString($data, 'location') && Str::isUrl($data['location']);
+    }
+
     private function migrateEntry(Entry $entry): void
     {
         $data = $entry->data()->all();
         $location = Arr::get($data, 'location');
 
         // location is already a group from another package — leave it alone.
-        // Only move a leftover Events link: link: https://… → online_url: https://…
         if (is_array($location)) {
             if (! $this->filledString($data, 'link') || $this->filledString($data, 'online_url')) {
                 return;
@@ -53,39 +57,29 @@ class MigrateLocationFields extends UpdateScript
             return;
         }
 
-        // Events legacy → nested group, e.g.
-        //   address: '123 Main St' + coordinates: { lat, lng }
-        //     → location: { name: '123 Main St', coordinates: { lat, lng } }
-        //   location: 'City Hall'  →  location: { name: 'City Hall' }
-        //   location: 'https://zoom…' alone is not a name — stripped here, becomes online_url below
+        // A URL-valued location is not a name: it's removed here and becomes online_url below.
         $name = $this->resolveName($data);
         $coordinates = $this->resolveCoordinates($data) ?? (is_null($name) ? null : $this->originCoordinates($entry));
         $changed = false;
 
         if (! is_null($name) || ! is_null($coordinates)) {
-            $group = array_filter(compact('name', 'coordinates'), fn ($value) => ! is_null($value));
-            $entry->set('location', $group);
+            $entry->set('location', collect(compact('name', 'coordinates'))->whereNotNull()->all());
             $changed = true;
         } elseif (is_string($location)) {
             $entry->remove('location');
             $changed = true;
         }
 
-        // link / URL-valued location / existing online_url → online_url
         if (! is_null($onlineUrl = $this->resolveOnlineUrl($data)) && Arr::get($data, 'online_url') !== $onlineUrl) {
             $entry->set('online_url', $onlineUrl);
             $changed = true;
         }
 
-        // Drop legacy top-level handles now that values live under location / online_url
-        foreach (['address', 'link', 'coordinates'] as $handle) {
-            if (array_key_exists($handle, $data)) {
-                $entry->remove($handle);
-                $changed = true;
-            }
-        }
+        $legacy = collect(['address', 'link', 'coordinates'])
+            ->filter(fn (string $handle) => array_key_exists($handle, $data))
+            ->each(fn (string $handle) => $entry->remove($handle));
 
-        if ($changed) {
+        if ($changed || $legacy->isNotEmpty()) {
             $entry->save();
         }
     }
@@ -124,7 +118,7 @@ class MigrateLocationFields extends UpdateScript
             return $data['address'];
         }
 
-        if ($this->filledString($data, 'location') && ! Str::isUrl($data['location'])) {
+        if ($this->filledString($data, 'location') && ! $this->locationIsUrl($data)) {
             return $data['location'];
         }
 
@@ -141,7 +135,7 @@ class MigrateLocationFields extends UpdateScript
             return $data['link'];
         }
 
-        if ($this->filledString($data, 'location') && Str::isUrl($data['location'])) {
+        if ($this->locationIsUrl($data)) {
             return $data['location'];
         }
 
@@ -153,9 +147,8 @@ class MigrateLocationFields extends UpdateScript
         $hasAddress = $this->filledString($data, 'address');
         $hasLink = $this->filledString($data, 'link');
         $hasOnlineUrl = $this->filledString($data, 'online_url');
-        $isStringLocation = $this->filledString($data, 'location');
-        $isUrlLocation = $isStringLocation && Str::isUrl($data['location']);
-        $isNonUrlStringLocation = $isStringLocation && ! Str::isUrl($data['location']);
+        $isUrlLocation = $this->locationIsUrl($data);
+        $isNonUrlStringLocation = $this->filledString($data, 'location') && ! $isUrlLocation;
 
         if (is_array(Arr::get($data, 'location')) && ($hasAddress || is_array(Arr::get($data, 'coordinates')))) {
             return 'location is already a group; address or coordinates left in place';
