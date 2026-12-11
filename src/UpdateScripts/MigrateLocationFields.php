@@ -59,7 +59,7 @@ class MigrateLocationFields extends UpdateScript
         //   location: 'City Hall'  →  location: { name: 'City Hall' }
         //   location: 'https://zoom…' alone is not a name — stripped here, becomes online_url below
         $name = $this->resolveName($data);
-        $coordinates = $this->resolveCoordinates($data);
+        $coordinates = $this->resolveCoordinates($data) ?? (is_null($name) ? null : $this->originCoordinates($entry));
         $changed = false;
 
         if (! is_null($name) || ! is_null($coordinates)) {
@@ -88,6 +88,18 @@ class MigrateLocationFields extends UpdateScript
         if ($changed) {
             $entry->save();
         }
+    }
+
+    private function originCoordinates(Entry $entry): ?array
+    {
+        if (is_null($origin = $entry->origin())) {
+            return null;
+        }
+
+        $data = $origin->data()->all();
+        $coordinates = Arr::get($data, 'coordinates') ?? Arr::get($data, 'location.coordinates');
+
+        return is_array($coordinates) ? $coordinates : null;
     }
 
     private function processEntry(Entry $entry): ?string

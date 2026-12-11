@@ -356,3 +356,37 @@ test('skips array-shaped location with legacy address or coordinates', function 
         ->and($entry->get('address'))->toBe('123 Main St')
         ->and(implode("\n", $this->lines))->toContain('prime-legacy-id');
 });
+
+test('localized location keeps origin coordinates', function () {
+    Site::setSites([
+        'default' => ['name' => 'English', 'locale' => 'en_US', 'url' => '/'],
+        'fr' => ['name' => 'French', 'locale' => 'fr_FR', 'url' => '/fr/'],
+    ]);
+
+    $this->collection->sites(['default', 'fr'])->save();
+
+    $origin = Entry::make()
+        ->collection('events')
+        ->locale('default')
+        ->slug('localized-coords-event')
+        ->id('coords-origin-id')
+        ->data([
+            'title' => 'Localized Coordinates Event',
+            'start_date' => now()->toDateString(),
+            'address' => '123 Main St',
+            'coordinates' => ['latitude' => 40, 'longitude' => 50],
+        ]);
+    $origin->save();
+
+    $localized = $origin->makeLocalization('fr');
+    $localized->id('coords-fr-id');
+    $localized->set('address', '456 Rue Principale');
+    $localized->save();
+
+    $this->script->update();
+
+    expect(Entry::find('coords-fr-id')->get('location'))->toBe([
+        'name' => '456 Rue Principale',
+        'coordinates' => ['latitude' => 40, 'longitude' => 50],
+    ]);
+});

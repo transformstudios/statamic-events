@@ -146,7 +146,7 @@ Skipped (logged with entry IDs — resolve by hand):
 - `online_url` already set together with a different `link` or URL-valued `location`
 - `location` already a group alongside a legacy `address` or top-level `coordinates`
 
-Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`.
+Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
 
 Computed-value mappings are not migrated — update those by hand.
 
