@@ -3,32 +3,43 @@
 namespace TransformStudios\Events\Tests\Http\Controllers;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Statamic\Contracts\Entries\Entry as EntryContract;
 use Statamic\Facades\Entry;
 
+function createEvent(string $id, string $title, array $data = []): EntryContract
+{
+    return tap(
+        Entry::make()
+            ->collection('events')
+            ->slug(Str::slug($title))
+            ->id($id)
+            ->data([
+                'title' => $title,
+                'start_date' => Carbon::now()->toDateString(),
+                'start_time' => '11:00',
+                'end_time' => '12:00',
+                ...$data,
+            ])
+    )->save();
+}
+
 beforeEach(function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('single-event')
-        ->id('the-id')
-        ->data([
-            'title' => 'Single Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'name' => '123 Main St',
-                'coordinates' => [
-                    'latitude' => 40,
-                    'longitude' => 50,
-                ],
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    createEvent('the-id', 'Single Event', [
+        'location' => [
+            'name' => '123 Main St',
+            'coordinates' => [
+                'latitude' => 40,
+                'longitude' => 50,
             ],
-            'description' => 'The description',
-        ])->save();
+        ],
+        'description' => 'The description',
+    ]);
 });
 
 test('can create single day event ics file', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
     $response = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
         'event' => 'the-id',
@@ -45,21 +56,13 @@ test('can create single day event ics file', function () {
 test('can create single day recurring event ics file', function () {
     Carbon::setTestNow(now()->addDay()->setTimeFromTimeString('10:00'));
 
-    Entry::make()
-        ->collection('events')
-        ->slug('recurring-event')
-        ->id('the-recurring-id')
-        ->data([
-            'title' => 'Recurring Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'recurrence' => 'weekly',
-            'location' => [
-                'name' => 'The Location',
-            ],
-            'description' => 'The description',
-        ])->save();
+    createEvent('the-recurring-id', 'Recurring Event', [
+        'recurrence' => 'weekly',
+        'location' => [
+            'name' => 'The Location',
+        ],
+        'description' => 'The description',
+    ]);
 
     $response = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -79,21 +82,13 @@ test('can create single day recurring event ics file', function () {
 test('can create ics with single date recurrence', function () {
     Carbon::setTestNow(now()->addDay()->setTimeFromTimeString('10:00'));
 
-    Entry::make()
-        ->collection('events')
-        ->slug('recurring-event')
-        ->id('the-recurring-id')
-        ->data([
-            'title' => 'Recurring Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'recurrence' => 'weekly',
-            'location' => [
-                'name' => 'The Location',
-            ],
-            'description' => 'The description',
-        ])->save();
+    createEvent('the-recurring-id', 'Recurring Event', [
+        'recurrence' => 'weekly',
+        'location' => [
+            'name' => 'The Location',
+        ],
+        'description' => 'The description',
+    ]);
 
     $response = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -108,21 +103,13 @@ test('can create ics with single date recurrence', function () {
 test('can create ics with recurrence', function () {
     Carbon::setTestNow(now()->addDay()->setTimeFromTimeString('10:00'));
 
-    Entry::make()
-        ->collection('events')
-        ->slug('recurring-event')
-        ->id('the-recurring-id')
-        ->data([
-            'title' => 'Recurring Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'recurrence' => 'weekly',
-            'location' => [
-                'name' => 'The Location',
-            ],
-            'description' => 'The description',
-        ])->save();
+    createEvent('the-recurring-id', 'Recurring Event', [
+        'recurrence' => 'weekly',
+        'location' => [
+            'name' => 'The Location',
+        ],
+        'description' => 'The description',
+    ]);
 
     $response = $this->get(route('statamic.events.ics.show', [
         'event' => 'the-recurring-id',
@@ -182,8 +169,6 @@ test('can create single day multiday event ics file', function () {
 });
 
 test('throws 404 error when event does not occur on date', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
     $this->get(route('statamic.events.ics.show', [
         'date' => now()->addDay()->toDateString(),
         'event' => 'the-id',
@@ -191,8 +176,6 @@ test('throws 404 error when event does not occur on date', function () {
 });
 
 test('throws 404 error when event does not exist', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
     $this->get(route('statamic.events.ics.show', [
         'date' => now()->addDay()->toDateString(),
         'event' => 'does-not-exist',
@@ -207,26 +190,16 @@ test('throws 404 error when date is invalid', function () {
 });
 
 test('location group without name does not emit LOCATION', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('grouped-location-event')
-        ->id('the-grouped-location-id')
-        ->data([
-            'title' => 'Grouped Location Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'details' => 'Virtual',
-                'coordinates' => [
-                    'latitude' => 40,
-                    'longitude' => 50,
-                ],
+    createEvent('the-grouped-location-id', 'Grouped Location Event', [
+        'location' => [
+            'details' => 'Virtual',
+            'coordinates' => [
+                'latitude' => 40,
+                'longitude' => 50,
             ],
-            'description' => 'The description',
-        ])->save();
+        ],
+        'description' => 'The description',
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -239,20 +212,10 @@ test('location group without name does not emit LOCATION', function () {
 });
 
 test('string location is ignored', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('string-location-event')
-        ->id('string-location-id')
-        ->data([
-            'title' => 'String Location Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => 'The Location',
-            'description' => 'The description',
-        ])->save();
+    createEvent('string-location-id', 'String Location Event', [
+        'location' => 'The Location',
+        'description' => 'The description',
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -263,24 +226,14 @@ test('string location is ignored', function () {
 });
 
 test('address and link and top-level coordinates are no longer read', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('legacy-handles-event')
-        ->id('legacy-handles-id')
-        ->data([
-            'title' => 'Legacy Handles Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'address' => '123 Main St',
-            'link' => 'https://example.com/join',
-            'coordinates' => [
-                'latitude' => 40,
-                'longitude' => 50,
-            ],
-        ])->save();
+    createEvent('legacy-handles-id', 'Legacy Handles Event', [
+        'address' => '123 Main St',
+        'link' => 'https://example.com/join',
+        'coordinates' => [
+            'latitude' => 40,
+            'longitude' => 50,
+        ],
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -293,21 +246,11 @@ test('address and link and top-level coordinates are no longer read', function (
 });
 
 test('url in location name is treated as a location not a join url', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('url-name-event')
-        ->id('url-name-id')
-        ->data([
-            'title' => 'URL Name Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'name' => 'https://zoom.us/j/456',
-            ],
-        ])->save();
+    createEvent('url-name-id', 'URL Name Event', [
+        'location' => [
+            'name' => 'https://zoom.us/j/456',
+        ],
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -319,25 +262,15 @@ test('url in location name is treated as a location not a join url', function ()
 });
 
 test('physical only emits LOCATION and GEO', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('physical-only-event')
-        ->id('physical-only-id')
-        ->data([
-            'title' => 'Physical Only Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'name' => '123 Main St',
-                'coordinates' => [
-                    'latitude' => 40,
-                    'longitude' => 50,
-                ],
+    createEvent('physical-only-id', 'Physical Only Event', [
+        'location' => [
+            'name' => '123 Main St',
+            'coordinates' => [
+                'latitude' => 40,
+                'longitude' => 50,
             ],
-        ])->save();
+        ],
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -350,19 +283,9 @@ test('physical only emits LOCATION and GEO', function () {
 });
 
 test('online only emits LOCATION and URL from online_url', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('online-only-event')
-        ->id('online-only-id')
-        ->data([
-            'title' => 'Online Only Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'online_url' => 'https://zoom.us/j/123',
-        ])->save();
+    createEvent('online-only-id', 'Online Only Event', [
+        'online_url' => 'https://zoom.us/j/123',
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -375,26 +298,16 @@ test('online only emits LOCATION and URL from online_url', function () {
 });
 
 test('hybrid emits location name URL and GEO', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('hybrid-event')
-        ->id('hybrid-id')
-        ->data([
-            'title' => 'Hybrid Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'name' => '123 Main St',
-                'coordinates' => [
-                    'latitude' => 40,
-                    'longitude' => 50,
-                ],
+    createEvent('hybrid-id', 'Hybrid Event', [
+        'location' => [
+            'name' => '123 Main St',
+            'coordinates' => [
+                'latitude' => 40,
+                'longitude' => 50,
             ],
-            'online_url' => 'https://zoom.us/j/123',
-        ])->save();
+        ],
+        'online_url' => 'https://zoom.us/j/123',
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -450,24 +363,14 @@ test('multi-day whole-event download includes location url description and geo o
 });
 
 test('partial coordinates do not fatal and omit geo', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('partial-coords-event')
-        ->id('partial-coords-id')
-        ->data([
-            'title' => 'Partial Coords Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'name' => '123 Main St',
-                'coordinates' => [
-                    'latitude' => 40,
-                ],
+    createEvent('partial-coords-id', 'Partial Coords Event', [
+        'location' => [
+            'name' => '123 Main St',
+            'coordinates' => [
+                'latitude' => 40,
             ],
-        ])->save();
+        ],
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
@@ -479,25 +382,15 @@ test('partial coordinates do not fatal and omit geo', function () {
 });
 
 test('non-numeric coordinates do not fatal and omit geo', function () {
-    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
-
-    Entry::make()
-        ->collection('events')
-        ->slug('bad-coords-event')
-        ->id('bad-coords-id')
-        ->data([
-            'title' => 'Bad Coords Event',
-            'start_date' => Carbon::now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-            'location' => [
-                'name' => '123 Main St',
-                'coordinates' => [
-                    'latitude' => 'north',
-                    'longitude' => 'west',
-                ],
+    createEvent('bad-coords-id', 'Bad Coords Event', [
+        'location' => [
+            'name' => '123 Main St',
+            'coordinates' => [
+                'latitude' => 'north',
+                'longitude' => 'west',
             ],
-        ])->save();
+        ],
+    ]);
 
     $content = $this->get(route('statamic.events.ics.show', [
         'date' => now()->toDateString(),
