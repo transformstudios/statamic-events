@@ -335,3 +335,24 @@ test('drops link when it matches online_url', function () {
         ->and($entry->get('link'))->toBeNull()
         ->and($this->lines)->toBeEmpty();
 });
+
+test('skips array-shaped location with legacy address or coordinates', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('prime-legacy-event')
+        ->id('prime-legacy-id')
+        ->data([
+            'title' => 'Prime Legacy Event',
+            'start_date' => now()->toDateString(),
+            'location' => ['details' => 'Virtual'],
+            'address' => '123 Main St',
+        ])->save();
+
+    $this->script->update();
+
+    $entry = Entry::find('prime-legacy-id');
+
+    expect($entry->get('location'))->toBe(['details' => 'Virtual'])
+        ->and($entry->get('address'))->toBe('123 Main St')
+        ->and(implode("\n", $this->lines))->toContain('prime-legacy-id');
+});

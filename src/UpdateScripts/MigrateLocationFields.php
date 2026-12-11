@@ -145,6 +145,10 @@ class MigrateLocationFields extends UpdateScript
         $isUrlLocation = $isStringLocation && Str::isUrl($data['location']);
         $isNonUrlStringLocation = $isStringLocation && ! Str::isUrl($data['location']);
 
+        if (is_array(Arr::get($data, 'location')) && ($hasAddress || is_array(Arr::get($data, 'coordinates')))) {
+            return 'location is already a group; address or coordinates left in place';
+        }
+
         if ($hasAddress && $isNonUrlStringLocation) {
             return 'address and non-URL location both set';
         }
