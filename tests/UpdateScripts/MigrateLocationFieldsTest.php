@@ -314,3 +314,24 @@ test('migrates localized entries', function () {
         ->and(Entry::find('localized-fr-id')->get('location'))->toBe(['name' => '456 Rue Principale'])
         ->and(Entry::find('localized-fr-id')->get('online_url'))->toBe('https://example.com/fr');
 });
+
+test('drops link when it matches online_url', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('matching-online-event')
+        ->id('matching-online-id')
+        ->data([
+            'title' => 'Matching Online Event',
+            'start_date' => now()->toDateString(),
+            'online_url' => 'https://zoom.us/j/same',
+            'link' => 'https://zoom.us/j/same',
+        ])->save();
+
+    $this->script->update();
+
+    $entry = Entry::find('matching-online-id');
+
+    expect($entry->get('online_url'))->toBe('https://zoom.us/j/same')
+        ->and($entry->get('link'))->toBeNull()
+        ->and($this->lines)->toBeEmpty();
+});

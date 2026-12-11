@@ -153,7 +153,10 @@ class MigrateLocationFields extends UpdateScript
             return 'link and URL-valued location both set';
         }
 
-        if ($hasOnlineUrl && ($hasLink || $isUrlLocation)) {
+        $linkConflicts = $hasLink && $data['link'] !== Arr::get($data, 'online_url');
+        $locationConflicts = $isUrlLocation && $data['location'] !== Arr::get($data, 'online_url');
+
+        if ($hasOnlineUrl && ($linkConflicts || $locationConflicts)) {
             return 'online_url conflicts with link or URL-valued location';
         }
 
