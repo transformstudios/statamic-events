@@ -3,6 +3,7 @@
 namespace TransformStudios\Events\UpdateScripts;
 
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Entry as Entries;
@@ -34,6 +35,11 @@ class MigrateLocationFields extends UpdateScript
     private function filledString(array $data, string $key): bool
     {
         return is_string($value = Arr::get($data, $key)) && filled($value);
+    }
+
+    private function linkLost(array $data, ?string $onlineUrl): bool
+    {
+        return $this->filledString($data, 'link') && $data['link'] !== $onlineUrl;
     }
 
     private function locationIsUrl(array $data): bool
@@ -75,8 +81,16 @@ class MigrateLocationFields extends UpdateScript
             $changed = true;
         }
 
+        if ($this->locationIsUrl($data) && $data['location'] !== $onlineUrl) {
+            Log::warning(
+                'Events: dropped URL location during 7.0 migration',
+                ['entry' => $entry->id(), 'location' => $data['location']],
+            );
+        }
+
         $legacy = collect(['address', 'link', 'coordinates'])
             ->filter(fn (string $handle) => array_key_exists($handle, $data))
+            ->reject(fn (string $handle) => $handle === 'link' && $this->linkLost($data, $onlineUrl))
             ->each(fn (string $handle) => $entry->remove($handle));
 
         if ($changed || $legacy->isNotEmpty()) {
@@ -114,15 +128,12 @@ class MigrateLocationFields extends UpdateScript
 
     private function resolveName(array $data): ?string
     {
-        if ($this->filledString($data, 'address')) {
-            return $data['address'];
-        }
+        $name = collect([
+            $this->filledString($data, 'location') && ! $this->locationIsUrl($data) ? $data['location'] : null,
+            $this->filledString($data, 'address') ? $data['address'] : null,
+        ])->whereNotNull()->implode(', ');
 
-        if ($this->filledString($data, 'location') && ! $this->locationIsUrl($data)) {
-            return $data['location'];
-        }
-
-        return null;
+        return $name === '' ? null : $name;
     }
 
     private function resolveOnlineUrl(array $data): ?string
@@ -144,29 +155,8 @@ class MigrateLocationFields extends UpdateScript
 
     private function skipReason(array $data): ?string
     {
-        $hasAddress = $this->filledString($data, 'address');
-        $hasLink = $this->filledString($data, 'link');
-        $hasOnlineUrl = $this->filledString($data, 'online_url');
-        $isUrlLocation = $this->locationIsUrl($data);
-        $isNonUrlStringLocation = $this->filledString($data, 'location') && ! $isUrlLocation;
-
-        if (is_array(Arr::get($data, 'location')) && ($hasAddress || is_array(Arr::get($data, 'coordinates')))) {
+        if (is_array(Arr::get($data, 'location')) && ($this->filledString($data, 'address') || is_array(Arr::get($data, 'coordinates')))) {
             return 'location is already a group; address or coordinates left in place';
-        }
-
-        if ($hasAddress && $isNonUrlStringLocation) {
-            return 'address and non-URL location both set';
-        }
-
-        if ($hasLink && $isUrlLocation) {
-            return 'link and URL-valued location both set';
-        }
-
-        $linkConflicts = $hasLink && $data['link'] !== Arr::get($data, 'online_url');
-        $locationConflicts = $isUrlLocation && $data['location'] !== Arr::get($data, 'online_url');
-
-        if ($hasOnlineUrl && ($linkConflicts || $locationConflicts)) {
-            return 'online_url conflicts with link or URL-valued location';
         }
 
         return null;

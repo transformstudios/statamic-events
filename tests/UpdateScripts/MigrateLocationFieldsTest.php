@@ -4,6 +4,7 @@ namespace TransformStudios\Events\Tests\UpdateScripts;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Mockery;
 use Statamic\Contracts\Entries\Entry as EntryContract;
 use Statamic\Events\EntrySaved;
@@ -133,49 +134,75 @@ test('migrates address link and coordinates together', function () {
         ->and($entry->get('coordinates'))->toBeNull();
 });
 
-test('skips when address and non-URL location both set', function () {
-    createEvent('ambiguous-address-id', [
+test('combines non-URL location and address into location name', function () {
+    createEvent('combined-name-id', [
         'address' => '123 Main St',
         'location' => 'City Hall',
     ]);
 
     $this->script->update();
 
-    $entry = Entry::find('ambiguous-address-id');
+    $entry = Entry::find('combined-name-id');
 
-    expect($entry->get('address'))->toBe('123 Main St')
-        ->and($entry->get('location'))->toBe('City Hall')
-        ->and(implode("\n", $this->lines))->toContain('ambiguous-address-id');
+    expect($entry->get('location'))->toBe(['name' => 'City Hall, 123 Main St'])
+        ->and($entry->get('address'))->toBeNull()
+        ->and($this->lines)->toBeEmpty();
 });
 
-test('skips when link and URL location both set', function () {
-    createEvent('ambiguous-link-id', [
+test('prefers link over URL location and logs the dropped URL', function () {
+    Log::spy();
+
+    createEvent('link-wins-id', [
         'link' => 'https://example.com/join',
         'location' => 'https://zoom.us/j/123',
     ]);
 
     $this->script->update();
 
-    $entry = Entry::find('ambiguous-link-id');
+    $entry = Entry::find('link-wins-id');
 
-    expect($entry->get('link'))->toBe('https://example.com/join')
-        ->and($entry->get('location'))->toBe('https://zoom.us/j/123')
-        ->and(implode("\n", $this->lines))->toContain('ambiguous-link-id');
+    expect($entry->get('online_url'))->toBe('https://example.com/join')
+        ->and($entry->get('location'))->toBeNull()
+        ->and($entry->get('link'))->toBeNull();
+
+    Log::shouldHaveReceived('warning')
+        ->with('Events: dropped URL location during 7.0 migration', ['entry' => 'link-wins-id', 'location' => 'https://zoom.us/j/123'])
+        ->once();
 });
 
-test('skips when online_url conflicts with link', function () {
-    createEvent('conflict-online-id', [
+test('prefers online_url and leaves a different link in place', function () {
+    createEvent('online-wins-id', [
         'online_url' => 'https://zoom.us/j/already',
         'link' => 'https://example.com/join',
     ]);
 
     $this->script->update();
 
-    $entry = Entry::find('conflict-online-id');
+    $entry = Entry::find('online-wins-id');
 
     expect($entry->get('online_url'))->toBe('https://zoom.us/j/already')
         ->and($entry->get('link'))->toBe('https://example.com/join')
-        ->and(implode("\n", $this->lines))->toContain('conflict-online-id');
+        ->and($this->lines)->toBeEmpty();
+});
+
+test('prefers online_url over URL location and logs the dropped URL', function () {
+    Log::spy();
+
+    createEvent('online-over-location-id', [
+        'online_url' => 'https://zoom.us/j/already',
+        'location' => 'https://zoom.us/j/123',
+    ]);
+
+    $this->script->update();
+
+    $entry = Entry::find('online-over-location-id');
+
+    expect($entry->get('online_url'))->toBe('https://zoom.us/j/already')
+        ->and($entry->get('location'))->toBeNull();
+
+    Log::shouldHaveReceived('warning')
+        ->with('Events: dropped URL location during 7.0 migration', ['entry' => 'online-over-location-id', 'location' => 'https://zoom.us/j/123'])
+        ->once();
 });
 
 test('leaves array-shaped location untouched', function () {

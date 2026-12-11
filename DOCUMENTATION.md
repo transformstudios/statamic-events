@@ -135,16 +135,14 @@ Breaking changes:
 |---|---|
 | `address` | `location.name` |
 | non-URL string `location` | `location.name` |
+| both of the above | `location.name` as `City Hall, 123 Main St` |
 | URL string `location` | `online_url` |
 | `link` | `online_url` |
 | top-level `coordinates` | `location.coordinates` |
 
-Skipped (logged with entry IDs — resolve by hand):
+When several values compete for `online_url`, 6.x's order wins: `online_url`, then `link`, then a URL `location`. A losing `link` stays on the entry; a losing URL `location` is dropped and its value written to the log.
 
-- `address` and a non-URL string `location` both set
-- `link` and a URL-valued `location` both set
-- `online_url` already set together with a different `link` or URL-valued `location`
-- `location` already a group alongside a legacy `address` or top-level `coordinates`
+Skipped (logged with entry IDs — resolve by hand): `location` already a group alongside a legacy `address` or top-level `coordinates`.
 
 Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
 
