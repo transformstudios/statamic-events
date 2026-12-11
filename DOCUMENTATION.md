@@ -142,7 +142,7 @@ Breaking changes:
 
 When several values compete for `online_url`, 6.x's order wins: `online_url`, then `link`, then a URL `location`. A losing `link` stays on the entry; a losing URL `location` is dropped and its value written to the log.
 
-Skipped (logged with entry IDs — resolve by hand): `location` already a group alongside a legacy `address` or top-level `coordinates`.
+The console prints a one-line summary; entry IDs for skips and dropped values go to the Laravel log. Skipped (resolve by hand): `location` already a group alongside a legacy `address` or top-level `coordinates`.
 
 Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
 

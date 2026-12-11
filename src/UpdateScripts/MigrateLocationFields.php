@@ -12,6 +12,12 @@ use TransformStudios\Events\Events;
 
 class MigrateLocationFields extends UpdateScript
 {
+    private int $droppedUrls = 0;
+
+    private int $migrated = 0;
+
+    private int $skipped = 0;
+
     public function shouldUpdate($newVersion, $oldVersion)
     {
         return $this->isUpdatingTo('7.0');
@@ -19,17 +25,19 @@ class MigrateLocationFields extends UpdateScript
 
     public function update()
     {
-        $skipped = collect(Events::setting('collections', ['events']))
+        collect(Events::setting('collections', ['events']))
             ->flatMap(fn (string $collection) => Entries::query()->where('collection', $collection)->get())
-            ->map(fn (Entry $entry) => $this->processEntry($entry))
-            ->filter();
+            ->each(fn (Entry $entry) => $this->processEntry($entry));
 
-        if ($skipped->isNotEmpty()) {
-            $this->console()->warn('Skipped entries (resolve by hand):');
-            $skipped->each(fn (string $line) => $this->console()->line("  - {$line}"));
+        $this->console()->info("Migrated {$this->migrated} event ".Str::plural('entry', $this->migrated).' for 7.0.');
+
+        if ($this->skipped + $this->droppedUrls > 0) {
+            $this->console()->warn(
+                "Skipped {$this->skipped} ".Str::plural('entry', $this->skipped)
+                ." and dropped {$this->droppedUrls} URL ".Str::plural('location', $this->droppedUrls)
+                .'; details are in the log.'
+            );
         }
-
-        $this->console()->info('Migrated event location fields for 7.0.');
     }
 
     private function filledString(array $data, string $key): bool
@@ -59,6 +67,7 @@ class MigrateLocationFields extends UpdateScript
             }
 
             $entry->set('online_url', $data['link'])->remove('link')->save();
+            $this->migrated++;
 
             return;
         }
@@ -86,6 +95,7 @@ class MigrateLocationFields extends UpdateScript
                 'Events: dropped URL location during 7.0 migration',
                 ['entry' => $entry->id(), 'location' => $data['location']],
             );
+            $this->droppedUrls++;
         }
 
         $legacy = collect(['address', 'link', 'coordinates'])
@@ -95,6 +105,7 @@ class MigrateLocationFields extends UpdateScript
 
         if ($changed || $legacy->isNotEmpty()) {
             $entry->save();
+            $this->migrated++;
         }
     }
 
@@ -110,15 +121,16 @@ class MigrateLocationFields extends UpdateScript
         return is_array($coordinates) ? $coordinates : null;
     }
 
-    private function processEntry(Entry $entry): ?string
+    private function processEntry(Entry $entry): void
     {
-        if ($reason = $this->skipReason($entry->data()->all())) {
-            return "{$entry->id()} ({$reason})";
+        if (is_null($reason = $this->skipReason($entry->data()->all()))) {
+            $this->migrateEntry($entry);
+
+            return;
         }
 
-        $this->migrateEntry($entry);
-
-        return null;
+        Log::warning('Events: skipped entry during 7.0 migration', ['entry' => $entry->id(), 'reason' => $reason]);
+        $this->skipped++;
     }
 
     private function resolveCoordinates(array $data): ?array
