@@ -2,14 +2,29 @@
 
 namespace TransformStudios\Events\Tests\UpdateScripts;
 
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Event;
 use Mockery;
+use Statamic\Contracts\Entries\Entry as EntryContract;
+use Statamic\Events\EntrySaved;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Site;
 use TransformStudios\Events\UpdateScripts\MigrateLocationFields;
 
+function createEvent(string $id, array $data = []): EntryContract
+{
+    return tap(
+        Entry::make()
+            ->collection('events')
+            ->slug($id)
+            ->id($id)
+            ->data(['title' => 'Event', 'start_date' => now()->toDateString(), ...$data])
+    )->save();
+}
+
 beforeEach(function () {
     $this->lines = [];
-    $this->console = Mockery::mock(\Illuminate\Console\Command::class)->shouldIgnoreMissing();
+    $this->console = Mockery::mock(Command::class)->shouldIgnoreMissing();
     $this->console->shouldReceive('warn')->zeroOrMoreTimes()->andReturnUsing(function ($message) {
         $this->lines[] = $message;
     });
@@ -21,15 +36,9 @@ beforeEach(function () {
 });
 
 test('migrates address to location name', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('address-event')
-        ->id('address-id')
-        ->data([
-            'title' => 'Address Event',
-            'start_date' => now()->toDateString(),
-            'address' => '123 Main St',
-        ])->save();
+    createEvent('address-id', [
+        'address' => '123 Main St',
+    ]);
 
     $this->script->update();
 
@@ -40,15 +49,9 @@ test('migrates address to location name', function () {
 });
 
 test('migrates non-URL string location to location name', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('string-location-event')
-        ->id('string-location-id')
-        ->data([
-            'title' => 'String Location Event',
-            'start_date' => now()->toDateString(),
-            'location' => 'City Hall',
-        ])->save();
+    createEvent('string-location-id', [
+        'location' => 'City Hall',
+    ]);
 
     $this->script->update();
 
@@ -58,15 +61,9 @@ test('migrates non-URL string location to location name', function () {
 });
 
 test('migrates URL string location to online_url', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('url-location-event')
-        ->id('url-location-id')
-        ->data([
-            'title' => 'URL Location Event',
-            'start_date' => now()->toDateString(),
-            'location' => 'https://zoom.us/j/123',
-        ])->save();
+    createEvent('url-location-id', [
+        'location' => 'https://zoom.us/j/123',
+    ]);
 
     $this->script->update();
 
@@ -77,15 +74,9 @@ test('migrates URL string location to online_url', function () {
 });
 
 test('migrates link to online_url', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('link-event')
-        ->id('link-id')
-        ->data([
-            'title' => 'Link Event',
-            'start_date' => now()->toDateString(),
-            'link' => 'https://example.com/join',
-        ])->save();
+    createEvent('link-id', [
+        'link' => 'https://example.com/join',
+    ]);
 
     $this->script->update();
 
@@ -96,18 +87,12 @@ test('migrates link to online_url', function () {
 });
 
 test('migrates top-level coordinates under location', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('coords-event')
-        ->id('coords-id')
-        ->data([
-            'title' => 'Coords Event',
-            'start_date' => now()->toDateString(),
-            'coordinates' => [
-                'latitude' => 40,
-                'longitude' => 50,
-            ],
-        ])->save();
+    createEvent('coords-id', [
+        'coordinates' => [
+            'latitude' => 40,
+            'longitude' => 50,
+        ],
+    ]);
 
     $this->script->update();
 
@@ -122,20 +107,14 @@ test('migrates top-level coordinates under location', function () {
 });
 
 test('migrates address link and coordinates together', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('combo-event')
-        ->id('combo-id')
-        ->data([
-            'title' => 'Combo Event',
-            'start_date' => now()->toDateString(),
-            'address' => '123 Main St',
-            'link' => 'https://example.com/join',
-            'coordinates' => [
-                'latitude' => 40,
-                'longitude' => 50,
-            ],
-        ])->save();
+    createEvent('combo-id', [
+        'address' => '123 Main St',
+        'link' => 'https://example.com/join',
+        'coordinates' => [
+            'latitude' => 40,
+            'longitude' => 50,
+        ],
+    ]);
 
     $this->script->update();
 
@@ -155,16 +134,10 @@ test('migrates address link and coordinates together', function () {
 });
 
 test('skips when address and non-URL location both set', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('ambiguous-address-event')
-        ->id('ambiguous-address-id')
-        ->data([
-            'title' => 'Ambiguous Address Event',
-            'start_date' => now()->toDateString(),
-            'address' => '123 Main St',
-            'location' => 'City Hall',
-        ])->save();
+    createEvent('ambiguous-address-id', [
+        'address' => '123 Main St',
+        'location' => 'City Hall',
+    ]);
 
     $this->script->update();
 
@@ -176,16 +149,10 @@ test('skips when address and non-URL location both set', function () {
 });
 
 test('skips when link and URL location both set', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('ambiguous-link-event')
-        ->id('ambiguous-link-id')
-        ->data([
-            'title' => 'Ambiguous Link Event',
-            'start_date' => now()->toDateString(),
-            'link' => 'https://example.com/join',
-            'location' => 'https://zoom.us/j/123',
-        ])->save();
+    createEvent('ambiguous-link-id', [
+        'link' => 'https://example.com/join',
+        'location' => 'https://zoom.us/j/123',
+    ]);
 
     $this->script->update();
 
@@ -197,16 +164,10 @@ test('skips when link and URL location both set', function () {
 });
 
 test('skips when online_url conflicts with link', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('conflict-online-event')
-        ->id('conflict-online-id')
-        ->data([
-            'title' => 'Conflict Online Event',
-            'start_date' => now()->toDateString(),
-            'online_url' => 'https://zoom.us/j/already',
-            'link' => 'https://example.com/join',
-        ])->save();
+    createEvent('conflict-online-id', [
+        'online_url' => 'https://zoom.us/j/already',
+        'link' => 'https://example.com/join',
+    ]);
 
     $this->script->update();
 
@@ -218,22 +179,16 @@ test('skips when online_url conflicts with link', function () {
 });
 
 test('leaves array-shaped location untouched', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('prime-location-event')
-        ->id('prime-location-id')
-        ->data([
-            'title' => 'Prime Location Event',
-            'start_date' => now()->toDateString(),
-            'location' => [
-                'details' => 'Virtual',
-                'coordinates' => [
-                    'latitude' => 40,
-                    'longitude' => 50,
-                ],
+    createEvent('prime-location-id', [
+        'location' => [
+            'details' => 'Virtual',
+            'coordinates' => [
+                'latitude' => 40,
+                'longitude' => 50,
             ],
-            'link' => 'https://example.com/join',
-        ])->save();
+        ],
+        'link' => 'https://example.com/join',
+    ]);
 
     $this->script->update();
 
@@ -251,20 +206,13 @@ test('leaves array-shaped location untouched', function () {
 });
 
 test('does not save entries with nothing to migrate', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('noop-event')
-        ->id('noop-id')
-        ->data([
-            'title' => 'Noop Event',
-            'start_date' => now()->toDateString(),
-            'start_time' => '11:00',
-            'end_time' => '12:00',
-        ])->save();
+    createEvent('noop-id', [
+        'start_time' => '11:00',
+        'end_time' => '12:00',
+    ]);
 
     $saved = 0;
-    \Statamic\Facades\Entry::find('noop-id');
-    \Illuminate\Support\Facades\Event::listen(\Statamic\Events\EntrySaved::class, function ($event) use (&$saved) {
+    Event::listen(EntrySaved::class, function ($event) use (&$saved) {
         if ($event->entry->id() === 'noop-id') {
             $saved++;
         }
@@ -316,16 +264,10 @@ test('migrates localized entries', function () {
 });
 
 test('drops link when it matches online_url', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('matching-online-event')
-        ->id('matching-online-id')
-        ->data([
-            'title' => 'Matching Online Event',
-            'start_date' => now()->toDateString(),
-            'online_url' => 'https://zoom.us/j/same',
-            'link' => 'https://zoom.us/j/same',
-        ])->save();
+    createEvent('matching-online-id', [
+        'online_url' => 'https://zoom.us/j/same',
+        'link' => 'https://zoom.us/j/same',
+    ]);
 
     $this->script->update();
 
@@ -337,16 +279,10 @@ test('drops link when it matches online_url', function () {
 });
 
 test('skips array-shaped location with legacy address or coordinates', function () {
-    Entry::make()
-        ->collection('events')
-        ->slug('prime-legacy-event')
-        ->id('prime-legacy-id')
-        ->data([
-            'title' => 'Prime Legacy Event',
-            'start_date' => now()->toDateString(),
-            'location' => ['details' => 'Virtual'],
-            'address' => '123 Main St',
-        ])->save();
+    createEvent('prime-legacy-id', [
+        'location' => ['details' => 'Virtual'],
+        'address' => '123 Main St',
+    ]);
 
     $this->script->update();
 
