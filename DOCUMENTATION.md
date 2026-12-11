@@ -143,9 +143,10 @@ Skipped (logged with entry IDs — resolve by hand):
 
 - `address` and a non-URL string `location` both set
 - `link` and a URL-valued `location` both set
-- `online_url` already set together with a conflicting `link` or URL-valued `location`
+- `online_url` already set together with a different `link` or URL-valued `location`
+- `location` already a group alongside a legacy `address` or top-level `coordinates`
 
-`location` that is already a group is left alone (not logged). A lone `link` on those entries may still move to `online_url`.
+Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
 
 Computed-value mappings are not migrated — update those by hand.
 

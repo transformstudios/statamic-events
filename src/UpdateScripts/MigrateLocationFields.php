@@ -59,7 +59,7 @@ class MigrateLocationFields extends UpdateScript
         //   location: 'City Hall'  →  location: { name: 'City Hall' }
         //   location: 'https://zoom…' alone is not a name — stripped here, becomes online_url below
         $name = $this->resolveName($data);
-        $coordinates = $this->resolveCoordinates($data);
+        $coordinates = $this->resolveCoordinates($data) ?? (is_null($name) ? null : $this->originCoordinates($entry));
         $changed = false;
 
         if (! is_null($name) || ! is_null($coordinates)) {
@@ -88,6 +88,18 @@ class MigrateLocationFields extends UpdateScript
         if ($changed) {
             $entry->save();
         }
+    }
+
+    private function originCoordinates(Entry $entry): ?array
+    {
+        if (is_null($origin = $entry->origin())) {
+            return null;
+        }
+
+        $data = $origin->data()->all();
+        $coordinates = Arr::get($data, 'coordinates') ?? Arr::get($data, 'location.coordinates');
+
+        return is_array($coordinates) ? $coordinates : null;
     }
 
     private function processEntry(Entry $entry): ?string
@@ -145,6 +157,10 @@ class MigrateLocationFields extends UpdateScript
         $isUrlLocation = $isStringLocation && Str::isUrl($data['location']);
         $isNonUrlStringLocation = $isStringLocation && ! Str::isUrl($data['location']);
 
+        if (is_array(Arr::get($data, 'location')) && ($hasAddress || is_array(Arr::get($data, 'coordinates')))) {
+            return 'location is already a group; address or coordinates left in place';
+        }
+
         if ($hasAddress && $isNonUrlStringLocation) {
             return 'address and non-URL location both set';
         }
@@ -153,7 +169,10 @@ class MigrateLocationFields extends UpdateScript
             return 'link and URL-valued location both set';
         }
 
-        if ($hasOnlineUrl && ($hasLink || $isUrlLocation)) {
+        $linkConflicts = $hasLink && $data['link'] !== Arr::get($data, 'online_url');
+        $locationConflicts = $isUrlLocation && $data['location'] !== Arr::get($data, 'online_url');
+
+        if ($hasOnlineUrl && ($linkConflicts || $locationConflicts)) {
             return 'online_url conflicts with link or URL-valued location';
         }
 

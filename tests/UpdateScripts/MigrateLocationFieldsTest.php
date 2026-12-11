@@ -314,3 +314,79 @@ test('migrates localized entries', function () {
         ->and(Entry::find('localized-fr-id')->get('location'))->toBe(['name' => '456 Rue Principale'])
         ->and(Entry::find('localized-fr-id')->get('online_url'))->toBe('https://example.com/fr');
 });
+
+test('drops link when it matches online_url', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('matching-online-event')
+        ->id('matching-online-id')
+        ->data([
+            'title' => 'Matching Online Event',
+            'start_date' => now()->toDateString(),
+            'online_url' => 'https://zoom.us/j/same',
+            'link' => 'https://zoom.us/j/same',
+        ])->save();
+
+    $this->script->update();
+
+    $entry = Entry::find('matching-online-id');
+
+    expect($entry->get('online_url'))->toBe('https://zoom.us/j/same')
+        ->and($entry->get('link'))->toBeNull()
+        ->and($this->lines)->toBeEmpty();
+});
+
+test('skips array-shaped location with legacy address or coordinates', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('prime-legacy-event')
+        ->id('prime-legacy-id')
+        ->data([
+            'title' => 'Prime Legacy Event',
+            'start_date' => now()->toDateString(),
+            'location' => ['details' => 'Virtual'],
+            'address' => '123 Main St',
+        ])->save();
+
+    $this->script->update();
+
+    $entry = Entry::find('prime-legacy-id');
+
+    expect($entry->get('location'))->toBe(['details' => 'Virtual'])
+        ->and($entry->get('address'))->toBe('123 Main St')
+        ->and(implode("\n", $this->lines))->toContain('prime-legacy-id');
+});
+
+test('localized location keeps origin coordinates', function () {
+    Site::setSites([
+        'default' => ['name' => 'English', 'locale' => 'en_US', 'url' => '/'],
+        'fr' => ['name' => 'French', 'locale' => 'fr_FR', 'url' => '/fr/'],
+    ]);
+
+    $this->collection->sites(['default', 'fr'])->save();
+
+    $origin = Entry::make()
+        ->collection('events')
+        ->locale('default')
+        ->slug('localized-coords-event')
+        ->id('coords-origin-id')
+        ->data([
+            'title' => 'Localized Coordinates Event',
+            'start_date' => now()->toDateString(),
+            'address' => '123 Main St',
+            'coordinates' => ['latitude' => 40, 'longitude' => 50],
+        ]);
+    $origin->save();
+
+    $localized = $origin->makeLocalization('fr');
+    $localized->id('coords-fr-id');
+    $localized->set('address', '456 Rue Principale');
+    $localized->save();
+
+    $this->script->update();
+
+    expect(Entry::find('coords-fr-id')->get('location'))->toBe([
+        'name' => '456 Rue Principale',
+        'coordinates' => ['latitude' => 40, 'longitude' => 50],
+    ]);
+});
