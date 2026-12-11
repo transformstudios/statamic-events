@@ -24,15 +24,15 @@ function createEvent(string $id, array $data = []): EntryContract
 }
 
 beforeEach(function () {
-    $this->lines = [];
+    $this->info = [];
+    $this->warnings = [];
     $this->console = Mockery::mock(Command::class)->shouldIgnoreMissing();
+    $this->console->shouldReceive('info')->zeroOrMoreTimes()->andReturnUsing(function ($message) {
+        $this->info[] = $message;
+    });
     $this->console->shouldReceive('warn')->zeroOrMoreTimes()->andReturnUsing(function ($message) {
-        $this->lines[] = $message;
+        $this->warnings[] = $message;
     });
-    $this->console->shouldReceive('line')->zeroOrMoreTimes()->andReturnUsing(function ($message) {
-        $this->lines[] = $message;
-    });
-    $this->console->shouldReceive('info')->zeroOrMoreTimes();
     $this->script = new MigrateLocationFields('transformstudios/events', $this->console);
 });
 
@@ -146,7 +146,7 @@ test('combines non-URL location and address into location name', function () {
 
     expect($entry->get('location'))->toBe(['name' => 'City Hall, 123 Main St'])
         ->and($entry->get('address'))->toBeNull()
-        ->and($this->lines)->toBeEmpty();
+        ->and($this->warnings)->toBeEmpty();
 });
 
 test('prefers link over URL location and logs the dropped URL', function () {
@@ -182,7 +182,7 @@ test('prefers online_url and leaves a different link in place', function () {
 
     expect($entry->get('online_url'))->toBe('https://zoom.us/j/already')
         ->and($entry->get('link'))->toBe('https://example.com/join')
-        ->and($this->lines)->toBeEmpty();
+        ->and($this->warnings)->toBeEmpty();
 });
 
 test('prefers online_url over URL location and logs the dropped URL', function () {
@@ -302,10 +302,12 @@ test('drops link when it matches online_url', function () {
 
     expect($entry->get('online_url'))->toBe('https://zoom.us/j/same')
         ->and($entry->get('link'))->toBeNull()
-        ->and($this->lines)->toBeEmpty();
+        ->and($this->warnings)->toBeEmpty();
 });
 
 test('skips array-shaped location with legacy address or coordinates', function () {
+    Log::spy();
+
     createEvent('prime-legacy-id', [
         'location' => ['details' => 'Virtual'],
         'address' => '123 Main St',
@@ -317,7 +319,29 @@ test('skips array-shaped location with legacy address or coordinates', function 
 
     expect($entry->get('location'))->toBe(['details' => 'Virtual'])
         ->and($entry->get('address'))->toBe('123 Main St')
-        ->and(implode("\n", $this->lines))->toContain('prime-legacy-id');
+        ->and($this->warnings)->toBe(['Skipped 1 entry and dropped 0 URL locations; details are in the log.']);
+
+    Log::shouldHaveReceived('warning')
+        ->with('Events: skipped entry during 7.0 migration', ['entry' => 'prime-legacy-id', 'reason' => 'location is already a group; address or coordinates left in place'])
+        ->once();
+});
+
+test('summarizes the run instead of listing entries', function () {
+    createEvent('summary-address-id', ['address' => '123 Main St']);
+    createEvent('summary-dropped-id', [
+        'link' => 'https://example.com/join',
+        'location' => 'https://zoom.us/j/123',
+    ]);
+    createEvent('summary-skipped-id', [
+        'location' => ['details' => 'Virtual'],
+        'address' => '123 Main St',
+    ]);
+    createEvent('summary-untouched-id');
+
+    $this->script->update();
+
+    expect($this->info)->toBe(['Migrated 2 event entries for 7.0.'])
+        ->and($this->warnings)->toBe(['Skipped 1 entry and dropped 1 URL location; details are in the log.']);
 });
 
 test('localized location keeps origin coordinates', function () {
