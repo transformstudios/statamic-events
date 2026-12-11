@@ -136,7 +136,7 @@ abstract class Event
             $iCalEvent->address($location);
         }
 
-        if ($this->hasValidCoordinates($coords = Arr::get($this->event->get('location'), 'coordinates'))) {
+        if ($this->hasValidCoordinates($coords = Arr::get($this->event->value('location'), 'coordinates'))) {
             $iCalEvent->coordinates((float) $coords['latitude'], (float) $coords['longitude']);
         }
 
@@ -161,7 +161,7 @@ abstract class Event
 
     protected function icsLocation(): ?string
     {
-        $name = Arr::get($this->event->get('location'), 'name');
+        $name = Arr::get($this->event->value('location'), 'name');
 
         if (is_string($name) && $name !== '') {
             return $name;
@@ -172,7 +172,7 @@ abstract class Event
 
     protected function icsUrl(): ?string
     {
-        $url = $this->event->get('online_url');
+        $url = $this->event->value('online_url');
 
         return is_string($url) && $url !== '' ? $url : null;
     }

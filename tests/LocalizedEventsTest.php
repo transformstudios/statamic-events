@@ -77,3 +77,36 @@ test('still drops localized events whose origin start date is in the past', func
         Events::fromCollection('events')->site('ar')->upcoming(1)
     )->toBeEmpty();
 });
+
+test('localized ics inherits location and online url from the origin', function () {
+    $origin = Entry::make()
+        ->collection('events')
+        ->locale('default')
+        ->slug('hybrid-event')
+        ->data([
+            'title' => 'Hybrid Event',
+            'start_date' => '2026-08-31',
+            'start_time' => '14:00',
+            'end_time' => '16:00',
+            'location' => [
+                'name' => 'City Hall',
+                'coordinates' => ['latitude' => 40, 'longitude' => 50],
+            ],
+            'online_url' => 'https://zoom.us/j/123',
+        ]);
+    $origin->save();
+
+    $localized = $origin->makeLocalization('ar');
+    $localized->set('title', 'حدث مختلط');
+    $localized->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'date' => '2026-08-31',
+        'event' => $localized->id(),
+    ]))->streamedContent();
+
+    expect($content)
+        ->toContain('LOCATION:City Hall')
+        ->toContain('GEO:40;50')
+        ->toContain('URL:https://zoom.us/j/123');
+});
