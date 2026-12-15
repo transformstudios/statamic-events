@@ -129,7 +129,17 @@ Breaking changes:
 - Protected `eventUrl()` / `icsAddress()` were replaced by `icsUrl()` / `icsLocation()`
 - Location fields moved out of `events::event` into **`events::location`**. Import that fieldset (same tab or a Location tab) or add the fields yourself. `type: section` dividers were removed from `events::event`.
 
-**Back up content before upgrading.** The `MigrateLocationFields` update script rewrites entries in the configured events collections (all sites):
+Upgrade in this order:
+
+1. Back up content.
+2. `composer require transformstudios/events:^7`. The `MigrateLocationFields` update script runs automatically; re-run it with `php please statamic:updates:run 6.0 --package=transformstudios/events`. On flat-file sites, run it where the content lives and commit the changed entries.
+3. Check the console summary and the Laravel log for skipped entries and dropped URLs.
+4. Update blueprints.
+5. Update templates.
+
+#### Content
+
+The update script rewrites entries in the configured events collections (all sites):
 
 | Old | New |
 |---|---|
@@ -147,6 +157,21 @@ The console prints a one-line summary; entry IDs for skips and dropped values go
 Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
 
 Computed-value mappings are not migrated — update those by hand.
+
+#### Blueprints
+
+Import `events::location` and remove any `address`, `link`, `coordinates` or text `location` fields you declared yourself. A blueprint field and an imported field with the same handle collapse into one (the last import wins), so a local `location` silently replaces the group. Another addon that declares its own `location` field (e.g. Prime/Simple) collides the same way — upgrade it to a release that renames its field first.
+
+#### Templates
+
+| 6.x | 7.0 |
+|---|---|
+| `{{ location }}` | `{{ location:name }}` |
+| `{{ address }}` | `{{ location:name }}` |
+| `{{ link }}` | `{{ online_url }}` |
+| `{{ coordinates:latitude }}` | `{{ location:coordinates:latitude }}` |
+
+REST and GraphQL consumers now receive `location` as an object.
 
 ### Single-Day Events
 
