@@ -1,3 +1,36 @@
+## Contents
+
+- [Installation](#installation)
+  - [Quick Start](#quick-start)
+- [Configuration](#configuration)
+  - [Default Timezone](#default-timezone)
+  - [Collection](#collection)
+  - [ICS Downloads](#ics-downloads)
+- [Fieldsets](#fieldsets)
+- [Fields](#fields)
+  - [Location & Online URL](#location--online-url)
+  - [Single-Day Events](#single-day-events)
+  - [Recurring Events](#recurring-events)
+  - [Multi-Day Events](#multi-day-events)
+- [Usage](#usage)
+  - [Available Tags](#available-tags)
+  - [Common Parameters](#common-parameters)
+  - [Returned Data](#returned-data)
+  - [Pagination](#pagination)
+  - [Filtering](#filtering)
+  - [Sorting](#sorting)
+- [Tag Reference](#tag-reference)
+  - [events:between](#eventsbetween)
+  - [events:calendar](#eventscalendar)
+  - [events:in](#eventsin)
+  - [events:today](#eventstoday)
+  - [events:upcoming](#eventsupcoming)
+  - [events:download_link](#eventsdownload_link)
+- [Upgrading to 7.0](#upgrading-to-70)
+  - [Content](#content)
+  - [Blueprints](#blueprints)
+  - [Templates](#templates)
+
 ## Installation
 
 Install via Composer:
@@ -118,60 +151,6 @@ Provided by `events::location`:
 |-------|-------------|
 | `location` | Group: `name` (localizable text — venue, description, or address) and optional nested `coordinates` (`latitude` / `longitude`). |
 | `online_url` | Join link for online or hybrid events (Zoom, livestream, etc.). Optional; independent of `location`. |
-
-### Upgrading to 7.0
-
-Breaking changes:
-
-- `location` is now a **group** (`name` + nested `coordinates`), not a string
-- `address`, `link`, and top-level `coordinates` are no longer read
-- URL sniffing on a string `location` is gone — use `online_url` for join links
-- Protected `eventUrl()` / `icsAddress()` were replaced by `icsUrl()` / `icsLocation()`
-- Location fields moved out of `events::event` into **`events::location`**. Import that fieldset (same tab or a Location tab) or add the fields yourself. `type: section` dividers were removed from `events::event`.
-
-Upgrade in this order:
-
-1. Back up content.
-2. `composer require transformstudios/events:^7`. The `MigrateLocationFields` update script runs automatically; re-run it with `php please statamic:updates:run 6.0 --package=transformstudios/events`. On flat-file sites, run it where the content lives and commit the changed entries.
-3. Check the console summary and the Laravel log for skipped entries and dropped URLs.
-4. Update blueprints.
-5. Update templates.
-
-#### Content
-
-The update script rewrites entries in the configured events collections (all sites):
-
-| Old | New |
-|---|---|
-| `address` | `location.name` |
-| non-URL string `location` | `location.name` |
-| both of the above | `location.name` as `City Hall, 123 Main St` |
-| URL string `location` | `online_url` |
-| `link` | `online_url` |
-| top-level `coordinates` | `location.coordinates` |
-
-When several values compete for `online_url`, 6.x's order wins: `online_url`, then `link`, then a URL `location`. A losing `link` stays on the entry; a losing URL `location` is dropped and its value written to the log.
-
-The console prints a one-line summary; entry IDs for skips and dropped values go to the Laravel log. Skipped (resolve by hand): `location` already a group alongside a legacy `address` or top-level `coordinates`.
-
-Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
-
-Computed-value mappings are not migrated — update those by hand.
-
-#### Blueprints
-
-Import `events::location` and remove any `address`, `link`, `coordinates` or text `location` fields you declared yourself. A blueprint field and an imported field with the same handle collapse into one (the last import wins), so a local `location` silently replaces the group. Another addon that declares its own `location` field (e.g. Prime/Simple) collides the same way — upgrade it to a release that renames its field first.
-
-#### Templates
-
-| 6.x | 7.0 |
-|---|---|
-| `{{ location }}` | `{{ location:name }}` |
-| `{{ address }}` | `{{ location:name }}` |
-| `{{ link }}` | `{{ online_url }}` |
-| `{{ coordinates:latitude }}` | `{{ location:coordinates:latitude }}` |
-
-REST and GraphQL consumers now receive `location` as an object.
 
 ### Single-Day Events
 
@@ -362,3 +341,57 @@ Generates an ICS download link.
 - `date` date get occurrences to download
 
 Includes the fields documented under [ICS Downloads](#ics-downloads).
+
+## Upgrading to 7.0
+
+Breaking changes:
+
+- `location` is now a **group** (`name` + nested `coordinates`), not a string
+- `address`, `link`, and top-level `coordinates` are no longer read
+- URL sniffing on a string `location` is gone — use `online_url` for join links
+- Protected `eventUrl()` / `icsAddress()` were replaced by `icsUrl()` / `icsLocation()`
+- Location fields moved out of `events::event` into **`events::location`**. Import that fieldset (same tab or a Location tab) or add the fields yourself. `type: section` dividers were removed from `events::event`.
+
+Upgrade in this order:
+
+1. Back up content
+2. `composer require transformstudios/events:^7`, the `MigrateLocationFields` update script runs automatically
+3. Check the console summary and the Laravel log for skipped entries and dropped URLs
+4. Update your blueprints
+5. Update your templates & partials
+
+### Content
+
+The update script rewrites entries in the configured events collections (all sites):
+
+| Old | New |
+|---|---|
+| `address` | `location.name` |
+| non-URL string `location` | `location.name` |
+| both of the above | `location.name` as `City Hall, 123 Main St` |
+| URL string `location` | `online_url` |
+| `link` | `online_url` |
+| top-level `coordinates` | `location.coordinates` |
+
+When several values compete for `online_url`, 6.x's order wins: `online_url`, then `link`, then a URL `location`. A losing `link` stays on the entry; a losing URL `location` is dropped and its value written to the log.
+
+The console prints a one-line summary; entry IDs for skips and dropped values go to the Laravel log. Skipped (resolve by hand): `location` already a group alongside a legacy `address` or top-level `coordinates`.
+
+Any other `location` that is already a group is left alone. A lone `link` on those entries may still move to `online_url`. A localization that gets its own `location.name` keeps the origin's coordinates.
+
+Computed-value mappings are not migrated — update those by hand.
+
+### Blueprints
+
+Import `events::location` and remove any `address`, `link`, `coordinates` or text `location` fields you declared yourself. A blueprint field and an imported field with the same handle collapse into one (the last import wins), so a local `location` silently replaces the group. Another addon that declares its own `location` field (e.g. Prime/Simple) collides the same way — upgrade it to a release that renames its field first.
+
+### Templates
+
+| 6.x | 7.0 |
+|---|---|
+| `{{ location }}` | `{{ location:name }}` |
+| `{{ address }}` | `{{ location:name }}` |
+| `{{ link }}` | `{{ online_url }}` |
+| `{{ coordinates:latitude }}` | `{{ location:coordinates:latitude }}` |
+
+REST and GraphQL consumers now receive `location` as an object.
