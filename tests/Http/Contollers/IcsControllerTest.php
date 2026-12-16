@@ -51,6 +51,10 @@ test('can create ics file for all events on a date', function () {
     $this->assertStringContainsString('DTSTART:'.now()->setTimeFromTimeString('11:00')->format('Ymd\THis'), $response->streamedContent());
 });
 
+test('throws 404 error when neither event nor date is given', function () {
+    $this->get(route('statamic.events.ics.show'))->assertNotFound();
+});
+
 test('can create single day recurring event ics file', function () {
     Carbon::setTestNow(now()->addDay()->setTimeFromTimeString('10:00'));
 
