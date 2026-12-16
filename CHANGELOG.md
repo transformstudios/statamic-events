@@ -1,5 +1,12 @@
 # Changelog
 
+## v6.2.3 - 2026-12-16
+
+### 🐛 Fixed
+
+- Return 404 when ICS request has no event or date [@edalzell](https://github.com/edalzell) (#243)
+- Fix date-only ICS downloads returning 404 [@edalzell](https://github.com/edalzell) (#242)
+
 ## v6.2.2 - 2026-09-30
 
 ### 🐛 Fixed
