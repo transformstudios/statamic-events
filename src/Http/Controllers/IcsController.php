@@ -53,12 +53,12 @@ class IcsController extends Controller
             return $this->downloadIcs($events);
         }
 
-        if ($entry) {
-            return $this->downloadIcs(
-                EventFactory::createFromEntry($entry)->toICalendarEvents(),
-                $entry->title
-            );
-        }
+        abort_if(is_null($entry), 404);
+
+        return $this->downloadIcs(
+            EventFactory::createFromEntry($entry)->toICalendarEvents(),
+            $entry->title
+        );
     }
 
     private function downloadIcs(ICalendarEvent|array $event, string $title = 'events')
