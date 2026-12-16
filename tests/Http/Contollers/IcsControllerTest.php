@@ -3,6 +3,7 @@
 namespace TransformStudios\Events\Tests\Http\Controllers;
 
 use Illuminate\Support\Carbon;
+use Statamic\Facades\Blink;
 use Statamic\Facades\Entry;
 
 beforeEach(function () {
@@ -613,4 +614,34 @@ test('recurring ics until includes the last local evening', function () {
 
     $this->assertStringContainsString('DTSTART:20261001T190000', $content);
     $this->assertStringContainsString('UNTIL=20261002T235959', $content);
+});
+
+test('throws 404 error when event is a draft', function () {
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    Entry::find('the-id')->published(false)->save();
+
+    $this->get(route('statamic.events.ics.show', ['event' => 'the-id']))->assertNotFound();
+
+    $this->get(route('statamic.events.ics.show', [
+        'date' => now()->toDateString(),
+        'event' => 'the-id',
+    ]))->assertNotFound();
+});
+
+test('throws 404 error when event is scheduled', function () {
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    $this->collection->dated(true)->futureDateBehavior('private')->save();
+
+    Blink::flush();
+
+    Entry::find('the-id')->date(now()->addWeek())->save();
+
+    $this->get(route('statamic.events.ics.show', ['event' => 'the-id']))->assertNotFound();
+
+    $this->get(route('statamic.events.ics.show', [
+        'date' => now()->toDateString(),
+        'event' => 'the-id',
+    ]))->assertNotFound();
 });

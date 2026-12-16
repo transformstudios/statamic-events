@@ -34,9 +34,7 @@ class IcsController extends Controller
 
         $handle = $request->string('collection', 'events');
         $eventId = $request->input('event');
-        $entry = null;
-
-        abort_if(! is_null($eventId) && is_null($entry = EntryFacade::find($eventId)), 404);
+        $entry = $eventId ? $this->publishedEntry($eventId) : null;
 
         if ($date && $entry) {
             $event = EventFactory::createFromEntry($entry);
@@ -73,5 +71,12 @@ class IcsController extends Controller
             Str::slugify($title).'.ics',
             ['Content-Type' => 'text/calendar; charset=utf-8']
         );
+    }
+
+    private function publishedEntry(string $id): Entry
+    {
+        abort_if(($entry = EntryFacade::find($id))?->status() !== 'published', 404);
+
+        return $entry;
     }
 }
