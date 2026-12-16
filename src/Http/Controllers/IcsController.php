@@ -33,7 +33,7 @@ class IcsController extends Controller
         }
 
         $handle = $request->string('collection', 'events');
-        $eventId = $request->string('event');
+        $eventId = $request->input('event');
         $entry = null;
 
         abort_if(! is_null($eventId) && is_null($entry = EntryFacade::find($eventId)), 404);

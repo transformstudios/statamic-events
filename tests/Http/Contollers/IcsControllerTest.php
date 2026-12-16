@@ -41,6 +41,16 @@ test('can create single day event ics file', function () {
     $this->assertStringContainsString('GEO:40;50', $content);
 });
 
+test('can create ics file for all events on a date', function () {
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    $response = $this->get(route('statamic.events.ics.show', [
+        'date' => now()->toDateString(),
+    ]))->assertDownload('events.ics');
+
+    $this->assertStringContainsString('DTSTART:'.now()->setTimeFromTimeString('11:00')->format('Ymd\THis'), $response->streamedContent());
+});
+
 test('can create single day recurring event ics file', function () {
     Carbon::setTestNow(now()->addDay()->setTimeFromTimeString('10:00'));
 
