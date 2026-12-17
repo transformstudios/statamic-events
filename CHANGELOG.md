@@ -1,5 +1,16 @@
 # Changelog
 
+## v7.0.0 - 2026-12-17
+
+### 🚀 New
+
+- `location` is now a group (`name` + nested `coordinates`) in its own `events::location` fieldset, alongside `online_url` (#217, #219)
+- An update script migrates `address`, `link`, string `location` and top-level `coordinates` to the new fields (#218)
+
+### ⚠️ Breaking
+
+`address`, `link` and top-level `coordinates` are no longer read. Back up your content and follow the [upgrade guide](https://github.com/transformstudios/statamic-events/blob/main/DOCUMENTATION.md#upgrading-to-70).
+
 ## v6.2.5 - 2026-12-17
 
 ### 🐛 Fixed
