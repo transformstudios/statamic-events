@@ -123,11 +123,12 @@ abstract class Event
     {
         $immutableDate = $this->toCarbonImmutable($date);
 
-        return ICalendarEvent::create($this->event->title)
-            ->withoutTimezone()
-            ->uniqueIdentifier($this->event->id())
-            ->startsAt($immutableDate->setTimeFromTimeString($this->startTime()))
-            ->endsAt($immutableDate->setTimeFromTimeString($this->endTime()));
+        return $this->withDates(
+            ICalendarEvent::create($this->event->title)->uniqueIdentifier($this->event->id()),
+            $immutableDate->setTimeFromTimeString($this->startTime()),
+            $immutableDate->setTimeFromTimeString($this->endTime()),
+            $this->isAllDay(),
+        );
     }
 
     protected function decorate(ICalendarEvent $iCalEvent): ICalendarEvent
@@ -197,6 +198,20 @@ abstract class Event
     protected function timezoneName(): string
     {
         return Arr::get($this->timezone->data(), 'name') ?? Events::defaultTimezone();
+    }
+
+    protected function withDates(
+        ICalendarEvent $iCalEvent,
+        CarbonImmutable $start,
+        CarbonImmutable $end,
+        bool $allDay,
+    ): ICalendarEvent {
+        if (! $allDay) {
+            return $iCalEvent->startsAt($start)->endsAt($end);
+        }
+
+        // RFC 5545: DATE values take no TZID, and DTEND is exclusive.
+        return $iCalEvent->fullDay()->withoutTimezone()->startsAt($start)->endsAt($end->addDay());
     }
 
     private function collect(array $dates): Collection

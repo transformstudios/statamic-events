@@ -82,10 +82,12 @@ class MultiDayEvent extends Event
         $immutableDate = $this->toCarbonImmutable($date);
         $day = $this->getDayFromDate($immutableDate);
 
-        return ICalendarEvent::create($this->event->title)
-            ->uniqueIdentifier($this->event->id())
-            ->startsAt($immutableDate->setTimeFromTimeString($day->start()))
-            ->endsAt($immutableDate->setTimeFromTimeString($day->end()));
+        return $this->withDates(
+            ICalendarEvent::create($this->event->title)->uniqueIdentifier($this->event->id()),
+            $immutableDate->setTimeFromTimeString($day->start()),
+            $immutableDate->setTimeFromTimeString($day->end()),
+            $day->isAllDay(),
+        );
     }
 
     protected function rule(bool $useEnd = false): RRuleInterface
