@@ -4,9 +4,11 @@ namespace TransformStudios\Events\Types;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use RRule\RRule;
 use RRule\RRuleInterface;
 use Spatie\IcalendarGenerator\Enums\RecurrenceFrequency;
+use Statamic\Fields\Values;
 
 class RecurringEvent extends Event
 {
@@ -25,11 +27,19 @@ class RecurringEvent extends Event
      */
     public function toICalendarEvents(): array
     {
-        if (! $event = $this->toICalendarEvent($this->start())) {
+        // DTSTART must be the first occurrence, which start_date isn't when specific_days skip it.
+        if (is_null($first = $this->rule()[0])) {
             return [];
         }
 
-        return [$event->rruleAsString($this->icsRule())];
+        $event = $this->decorate($this->buildICalendarEvent(CarbonImmutable::instance($first)))
+            ->rruleAsString($this->icsRule());
+
+        if (! empty($dates = $this->excludedDates())) {
+            $event->doNotRepeatOn($dates, withTime: ! $this->isAllDay());
+        }
+
+        return [$event];
     }
 
     protected function rule(bool $useEnd = false): RRuleInterface
@@ -44,11 +54,27 @@ class RecurringEvent extends Event
             $rule['until'] = CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay();
         }
 
-        if (! empty($days = $this->onSpecificDays())) {
-            $rule['byday'] = Arr::pluck($days, 'rrule');
+        if (! empty($days = $this->byDays())) {
+            $rule['byday'] = $days;
         }
 
         return new RRule($rule);
+    }
+
+    private function byDays(): array
+    {
+        return Arr::pluck($this->onSpecificDays(), 'rrule');
+    }
+
+    private function excludedDates(): array
+    {
+        return collect($this->exclude_dates)
+            ->filter->date
+            ->map(fn (Values $dateRow) => $this->toCarbonImmutable($dateRow->date))
+            ->map->setTimeFromTimeString($this->startTime())
+            // RFC 5545: DATE values take no TZID, and spatie only leaves it off for UTC.
+            ->when($this->isAllDay(), fn (Collection $dates) => $dates->map->shiftTimezone('UTC'))
+            ->all();
     }
 
     private function frequency(): int
@@ -81,6 +107,10 @@ class RecurringEvent extends Event
             'FREQ' => $this->frequencyToRecurrence()->value,
             'INTERVAL' => $this->interval(),
         ];
+
+        if (! empty($days = $this->byDays())) {
+            $rule['BYDAY'] = implode(',', $days);
+        }
 
         if ($end = $this->end_date) {
             $until = CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay();
