@@ -264,10 +264,7 @@ class Events
             ->filter(fn (Entry $event) => $this->hasStartDate($event))
             // take each event and generate the occurrences
             ->flatMap(callback: $generator)
-            ->reject(fn (Entry $occurrence) => collect($occurrence->exclude_dates)
-                ->filter(fn (Values $dateRow) => $dateRow->date)
-                ->contains(fn (Values $dateRow) => $dateRow->date->isSameDay($occurrence->start))
-            )->sortBy(callback: fn (Entry $occurrence) => $occurrence->start, descending: $this->sort === 'desc')
+            ->sortBy(callback: fn (Entry $occurrence) => $occurrence->start, descending: $this->sort === 'desc')
             ->values();
     }
 

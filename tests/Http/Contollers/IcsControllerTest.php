@@ -196,6 +196,25 @@ test('throws 404 error when event does not occur on date', function () {
     ]))->assertStatus(404);
 });
 
+test('throws 404 error when date is excluded', function () {
+    Entry::make()
+        ->collection('events')
+        ->id('excluded-id')
+        ->data([
+            'title' => 'Excluded',
+            'start_date' => '2027-01-12',
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'recurrence' => 'daily',
+            'exclude_dates' => [['date' => '2027-01-13']],
+        ])->save();
+
+    $this->get(route('statamic.events.ics.show', [
+        'date' => '2027-01-13',
+        'event' => 'excluded-id',
+    ]))->assertNotFound();
+});
+
 test('throws 404 error when event does not exist', function () {
     Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
 

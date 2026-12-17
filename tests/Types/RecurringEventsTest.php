@@ -113,9 +113,38 @@ test('recurring ics starts on the first occurrence when the start date is not on
     expect(officeHoursIcs(['start_date' => '2027-01-01']))->toContain('DTSTART;TZID=Europe/London:20270112T100000');
 });
 
+test('occurrences skip exclude dates', function () {
+    $dates = officeHours()
+        ->occurrencesBetween('2027-01-01', '2027-12-31')
+        ->map->start
+        ->map->toDateString();
+
+    expect($dates)->toHaveCount(11)->not->toContain('2027-08-10');
+});
+
+test('next occurrences skip exclude dates', function () {
+    Carbon::setTestNow('2027-07-20 12:00');
+
+    expect(officeHours()->nextOccurrences()->first()->start->toDateString())->toBe('2027-09-14');
+});
+
+test('does not occur on an exclude date', function () {
+    expect(officeHours()->occursOnDate('2027-08-10'))->toBeFalse();
+});
+
+test('recurring ics starts after an excluded start date', function () {
+    expect(officeHoursIcs(['exclude_dates' => [['date' => '2027-01-12']]]))
+        ->toContain('DTSTART;TZID=Europe/London:20270209T100000');
+});
+
 function officeHoursIcs(array $data = []): string
 {
-    $event = EventFactory::createFromEntry(Entry::make()
+    return Calendar::create()->event(officeHours($data)->toICalendarEvents())->get();
+}
+
+function officeHours(array $data = []): RecurringEvent
+{
+    return EventFactory::createFromEntry(Entry::make()
         ->collection('events')
         ->id('office-hours')
         ->data([
@@ -130,6 +159,4 @@ function officeHoursIcs(array $data = []): string
             'exclude_dates' => [['date' => '2027-08-10']],
             ...$data,
         ]));
-
-    return Calendar::create()->event($event->toICalendarEvents())->get();
 }
