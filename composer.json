@@ -13,7 +13,7 @@
     "require": {
         "php": "^8.3",
         "rlanvin/php-rrule": "^2.3.1",
-        "spatie/icalendar-generator": "^3.2.1",
+        "spatie/icalendar-generator": "^3.3.7",
         "statamic/cms": "^6.0"
     },
     "require-dev": {
