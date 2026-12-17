@@ -141,14 +141,15 @@ class Events extends Tags
     private function addSpanningStartEnd(string $date, EntryCollection $occurrences): EntryCollection
     {
         return $occurrences->map(function (Entry $occurrence) use ($date) {
-            if (! $occurrence->spanning) {
+            if (! $occurrence->getSupplement('spanning')) {
                 return $occurrence;
             }
 
-            $carbonDate = Carbon::parse($date)->shiftTimezone($occurrence->start->timezone);
+            $start = $occurrence->getSupplement('start');
+            $carbonDate = Carbon::parse($date)->shiftTimezone($start->timezone);
             $occurrence
-                ->setSupplement('spanning_start', $occurrence->start->isSameDay($carbonDate))
-                ->setSupplement('spanning_end', $occurrence->end->isSameDay($carbonDate));
+                ->setSupplement('spanning_start', $start->isSameDay($carbonDate))
+                ->setSupplement('spanning_end', $occurrence->getSupplement('end')->isSameDay($carbonDate));
 
             return clone $occurrence;
         });
@@ -203,8 +204,8 @@ class Events extends Tags
     {
         return function (Entry $occurrence) {
             $spanningDays = CarbonPeriodImmutable::between(
-                $occurrence->start->startOfDay(),
-                $occurrence->end->endOfDay()
+                $occurrence->getSupplement('start')->startOfDay(),
+                $occurrence->getSupplement('end')->endOfDay()
             )->toArray();
 
             return collect($spanningDays)->map(fn (CarbonImmutable $date) => $date->toDateString())->all();
