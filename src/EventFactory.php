@@ -19,11 +19,11 @@ class EventFactory
 
     public static function getTypeClass(Entry $event): string
     {
-        if (in_array($event->get('recurrence'), ['daily', 'weekly', 'monthly', 'every'])) {
+        if (in_array($recurrence = $event->value('recurrence'), ['daily', 'weekly', 'monthly', 'every'])) {
             return RecurringEvent::class;
         }
 
-        if (($event->multi_day || $event->get('recurrence') === 'multi_day') && !empty($event->get('days'))) {
+        if (($event->value('multi_day') || $recurrence === 'multi_day') && ! empty($event->value('days'))) {
             return MultiDayEvent::class;
         }
 
