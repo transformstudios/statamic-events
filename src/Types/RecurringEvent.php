@@ -8,18 +8,23 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use RRule\RRule;
 use RRule\RSet;
-use Statamic\Fields\Values;
+use TransformStudios\Events\Dictionaries\MonthDayRecurrence;
 
 class RecurringEvent extends Event
 {
     public function onSpecificDays(): array
     {
-        return $this->specific_days ?? [];
+        $dictionary = app(MonthDayRecurrence::class);
+
+        return collect($this->event->value('specific_days'))
+            ->map(fn (string $key) => $dictionary->get($key)?->data())
+            ->filter()
+            ->all();
     }
 
     public function interval(): int
     {
-        return $this->interval ?? 1;
+        return (int) ($this->event->value('interval') ?? 1);
     }
 
     /**
@@ -51,7 +56,7 @@ class RecurringEvent extends Event
             'interval' => $this->interval(),
         ];
 
-        if ($end = $this->end_date) {
+        if ($end = $this->event->value('end_date')) {
             $rule['until'] = CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay();
         }
 
@@ -61,16 +66,17 @@ class RecurringEvent extends Event
 
         return tap(
             (new RSet)->addRRule($rule),
-            fn (RSet $rset) => collect($this->exclude_dates)
-                ->filter->date
-                ->map(fn (Values $dateRow) => $this->toCarbonImmutable($dateRow->date)->setTimeFrom($dtstart))
+            fn (RSet $rset) => collect($this->event->value('exclude_dates'))
+                ->pluck('date')
+                ->filter()
+                ->map(fn (string $date) => $this->toCarbonImmutable($date)->setTimeFrom($dtstart))
                 ->each(fn (CarbonImmutable $date) => $rset->addExDate($date))
         );
     }
 
     private function frequency(): int
     {
-        return match ($this->recurrence->value()) {
+        return match ($this->event->value('recurrence')) {
             'daily' => RRule::DAILY,
             'weekly' => RRule::WEEKLY,
             'monthly' => RRule::MONTHLY,
@@ -113,7 +119,7 @@ class RecurringEvent extends Event
 
     private function periodToFrequency(): int
     {
-        return match ($this->period->value()) {
+        return match ($this->event->value('period')) {
             'days' => RRule::DAILY,
             'weeks' => RRule::WEEKLY,
             'months' => RRule::MONTHLY,

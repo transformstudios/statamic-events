@@ -10,7 +10,6 @@ use RRule\RRuleInterface;
 use RRule\RSet;
 use Spatie\IcalendarGenerator\Components\Event as ICalendarEvent;
 use Statamic\Entries\Entry;
-use Statamic\Fields\Values;
 use Statamic\Support\Str;
 use TransformStudios\Events\Day;
 
@@ -22,12 +21,12 @@ class MultiDayEvent extends Event
     {
         parent::__construct($event);
 
-        $this->days = collect($this->event->days)
+        $this->days = collect($this->event->value('days'))
             ->sortBy('date')
-            ->map(fn (Values $day) => new Day(
-                $day->all(),
+            ->map(fn (array $day) => new Day(
+                $day,
                 $this->timezoneName(),
-                $day->all_day || $this->isAllDay(),
+                ($day['all_day'] ?? false) || $this->isAllDay(),
             ));
     }
 
