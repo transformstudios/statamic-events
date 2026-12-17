@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use RRule\RRule;
-use RRule\RRuleInterface;
+use RRule\RSet;
 use Spatie\IcalendarGenerator\Enums\RecurrenceFrequency;
 use Statamic\Fields\Values;
 
@@ -42,10 +42,12 @@ class RecurringEvent extends Event
         return [$event];
     }
 
-    protected function rule(bool $useEnd = false): RRuleInterface
+    protected function rule(bool $useEnd = false): RSet
     {
+        $dtstart = $useEnd ? $this->end() : $this->start();
+
         $rule = [
-            'dtstart' => $useEnd ? $this->end() : $this->start(),
+            'dtstart' => $dtstart,
             'freq' => $this->frequency(),
             'interval' => $this->interval(),
         ];
@@ -58,7 +60,13 @@ class RecurringEvent extends Event
             $rule['byday'] = $days;
         }
 
-        return new RRule($rule);
+        return tap(
+            (new RSet)->addRRule($rule),
+            fn (RSet $rset) => collect($this->exclude_dates)
+                ->filter->date
+                ->map(fn (Values $dateRow) => $this->toCarbonImmutable($dateRow->date)->setTimeFrom($dtstart))
+                ->each(fn (CarbonImmutable $date) => $rset->addExDate($date))
+        );
     }
 
     private function byDays(): array
