@@ -92,7 +92,7 @@ class RecurringEvent extends Event
             ->interval($this->interval());
 
         if ($end = $this->end_date) {
-            $rule->until(CarbonImmutable::parse($end)->endOfDay());
+            $rule->until(CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay());
         }
 
         return $rule;

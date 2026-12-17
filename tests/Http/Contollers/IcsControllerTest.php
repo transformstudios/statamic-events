@@ -617,7 +617,7 @@ test('recurring ics until includes the last local evening', function () {
     ]))->assertDownload('recurring-evening.ics')->streamedContent();
 
     $this->assertStringContainsString('DTSTART;TZID=America/Los_Angeles:20261001T190000', $content);
-    $this->assertStringContainsString('UNTIL=20261002T235959', $content);
+    $this->assertStringContainsString('UNTIL=20261003T065959Z', $content);
 });
 
 test('single event ics carries the event timezone', function () {
@@ -663,7 +663,7 @@ test('recurring event ics carries the event timezone', function () {
     ]))->streamedContent();
 
     $this->assertStringContainsString('DTSTART;TZID=America/New_York:20270112T100000', $content);
-    $this->assertStringContainsString('RRULE:FREQ=DAILY;UNTIL=20270114T235959;INTERVAL=1', $content);
+    $this->assertStringContainsString('RRULE:FREQ=DAILY;UNTIL=20270115T045959Z;INTERVAL=1', $content);
 });
 
 test('all day event ics uses floating dates', function () {
