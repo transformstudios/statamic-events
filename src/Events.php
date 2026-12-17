@@ -227,8 +227,8 @@ class Events
 
         if (! is_null($this->timezone)) {
             $occurrences->transform(function (Entry $occurrence) {
-                $start = $occurrence->start->setTimezone($this->timezone);
-                $end = $occurrence->end->setTimezone($this->timezone);
+                $start = $occurrence->getSupplement('start')->setTimezone($this->timezone);
+                $end = $occurrence->getSupplement('end')->setTimezone($this->timezone);
 
                 return $occurrence
                     ->setSupplement('start', $start)
@@ -263,7 +263,10 @@ class Events
             ->filter(fn (Entry $event) => $this->hasStartDate($event))
             // take each event and generate the occurrences
             ->flatMap(callback: $generator)
-            ->sortBy(callback: fn (Entry $occurrence) => $occurrence->start, descending: $this->sort === 'desc')
+            ->sortBy(
+                callback: fn (Entry $occurrence) => $occurrence->getSupplement('start'),
+                descending: $this->sort === 'desc',
+            )
             ->values();
     }
 
