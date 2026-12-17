@@ -99,7 +99,7 @@ fields:
       display: 'Exclude Days'
       add_row: 'Add Day'
       if_any:
-        recurrence: 'contains_any monthly, daily, weekly, every'
+        recurrence: 'contains_any daily, weekly, monthly, yearly, every'
       fields:
         -
           handle: date
