@@ -13,7 +13,6 @@ use Statamic\Entries\EntryCollection;
 use Statamic\Extensions\Pagination\LengthAwarePaginator;
 use Statamic\Facades\Addon;
 use Statamic\Facades\Cascade;
-use Statamic\Fields\Values;
 use Statamic\Support\Arr;
 use Statamic\Tags\Parameters;
 use TransformStudios\Events\Types\MultiDayEvent;
@@ -228,8 +227,8 @@ class Events
 
         if (! is_null($this->timezone)) {
             $occurrences->transform(function (Entry $occurrence) {
-                $start = $occurrence->start->setTimezone($this->timezone);
-                $end = $occurrence->end->setTimezone($this->timezone);
+                $start = $occurrence->getSupplement('start')->setTimezone($this->timezone);
+                $end = $occurrence->getSupplement('end')->setTimezone($this->timezone);
 
                 return $occurrence
                     ->setSupplement('start', $start)
@@ -264,7 +263,10 @@ class Events
             ->filter(fn (Entry $event) => $this->hasStartDate($event))
             // take each event and generate the occurrences
             ->flatMap(callback: $generator)
-            ->sortBy(callback: fn (Entry $occurrence) => $occurrence->start, descending: $this->sort === 'desc')
+            ->sortBy(
+                callback: fn (Entry $occurrence) => $occurrence->getSupplement('start'),
+                descending: $this->sort === 'desc',
+            )
             ->values();
     }
 
@@ -322,13 +324,11 @@ class Events
     private function hasStartDate(Entry $occurrence): bool
     {
         if ($this->isMultiDay($occurrence)) {
-            try {
-                $days = collect($occurrence->days);
+            $days = collect($occurrence->value('days'));
 
-                return $days->isNotEmpty() && $days->every(fn (Values $day) => $day->date);
-            } catch (Exception $e) {
-                return false;
-            }
+            return $days->isNotEmpty() && $days->every(
+                fn (array $day) => ! is_null($this->parseDate($day['date'] ?? null)),
+            );
         }
 
         return filled($occurrence->value('start_date'));
