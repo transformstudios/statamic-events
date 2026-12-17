@@ -5,6 +5,7 @@ namespace TransformStudios\Events\Tests\Http\Controllers;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Statamic\Contracts\Entries\Entry as EntryContract;
+use Statamic\Facades\Blink;
 use Statamic\Facades\Entry;
 
 function createEvent(string $id, string $title, array $data = []): EntryContract
@@ -51,6 +52,20 @@ test('can create single day event ics file', function () {
     $this->assertStringContainsString('LOCATION:123 Main St', $content);
     $this->assertStringContainsString('DESCRIPTION:The description', $content);
     $this->assertStringContainsString('GEO:40;50', $content);
+});
+
+test('can create ics file for all events on a date', function () {
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    $response = $this->get(route('statamic.events.ics.show', [
+        'date' => now()->toDateString(),
+    ]))->assertDownload('events.ics');
+
+    $this->assertStringContainsString('DTSTART:'.now()->setTimeFromTimeString('11:00')->format('Ymd\THis'), $response->streamedContent());
+});
+
+test('throws 404 error when neither event nor date is given', function () {
+    $this->get(route('statamic.events.ics.show'))->assertNotFound();
 });
 
 test('can create single day recurring event ics file', function () {
@@ -173,6 +188,25 @@ test('throws 404 error when event does not occur on date', function () {
         'date' => now()->addDay()->toDateString(),
         'event' => 'the-id',
     ]))->assertStatus(404);
+});
+
+test('throws 404 error when date is excluded', function () {
+    Entry::make()
+        ->collection('events')
+        ->id('excluded-id')
+        ->data([
+            'title' => 'Excluded',
+            'start_date' => '2027-01-12',
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'recurrence' => 'daily',
+            'exclude_dates' => [['date' => '2027-01-13']],
+        ])->save();
+
+    $this->get(route('statamic.events.ics.show', [
+        'date' => '2027-01-13',
+        'event' => 'excluded-id',
+    ]))->assertNotFound();
 });
 
 test('throws 404 error when event does not exist', function () {
@@ -519,6 +553,148 @@ test('recurring ics until includes the last local evening', function () {
         'event' => 'recurring-evening-id',
     ]))->assertDownload('recurring-evening.ics')->streamedContent();
 
-    $this->assertStringContainsString('DTSTART:20261001T190000', $content);
-    $this->assertStringContainsString('UNTIL=20261002T235959', $content);
+    $this->assertStringContainsString('DTSTART;TZID=America/Los_Angeles:20261001T190000', $content);
+    $this->assertStringContainsString('UNTIL=20261003T065959Z', $content);
+});
+
+test('single event ics carries the event timezone', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('new-york-event')
+        ->id('new-york-id')
+        ->data([
+            'title' => 'New York Event',
+            'start_date' => '2027-01-12',
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'timezone' => 'America/New_York',
+        ])->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'date' => '2027-01-12',
+        'event' => 'new-york-id',
+    ]))->streamedContent();
+
+    $this->assertStringContainsString('DTSTART;TZID=America/New_York:20270112T100000', $content);
+    $this->assertStringContainsString('DTEND;TZID=America/New_York:20270112T110000', $content);
+    $this->assertStringNotContainsString('DTSTART:20270112', $content);
+});
+
+test('recurring event ics carries the event timezone', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('new-york-recurring')
+        ->id('new-york-recurring-id')
+        ->data([
+            'title' => 'New York Recurring',
+            'start_date' => '2027-01-12',
+            'end_date' => '2027-01-14',
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'recurrence' => 'daily',
+            'timezone' => 'America/New_York',
+        ])->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'event' => 'new-york-recurring-id',
+    ]))->streamedContent();
+
+    $this->assertStringContainsString('DTSTART;TZID=America/New_York:20270112T100000', $content);
+    $this->assertStringContainsString('RRULE:FREQ=DAILY;INTERVAL=1;UNTIL=20270115T045959Z', $content);
+});
+
+test('all day event ics uses floating dates', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('all-day-event')
+        ->id('all-day-id')
+        ->data([
+            'title' => 'All Day Event',
+            'start_date' => '2027-01-12',
+            'all_day' => true,
+            'timezone' => 'America/New_York',
+        ])->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'date' => '2027-01-12',
+        'event' => 'all-day-id',
+    ]))->streamedContent();
+
+    $this->assertStringContainsString('DTSTART;VALUE=DATE:20270112', $content);
+    $this->assertStringContainsString('DTEND;VALUE=DATE:20270113', $content);
+});
+
+test('all day recurring event ics ends on a date', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('all-day-recurring')
+        ->id('all-day-recurring-id')
+        ->data([
+            'title' => 'All Day Recurring',
+            'start_date' => '2027-01-12',
+            'end_date' => '2027-01-26',
+            'all_day' => true,
+            'recurrence' => 'weekly',
+            'timezone' => 'America/New_York',
+        ])->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'event' => 'all-day-recurring-id',
+    ]))->streamedContent();
+
+    $this->assertStringContainsString("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20270126\r\n", $content);
+});
+
+test('multi-day ics uses floating dates for all day days only', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('new-york-multi-day')
+        ->id('new-york-multi-day-id')
+        ->data([
+            'title' => 'New York Multi-day',
+            'multi_day' => true,
+            'timezone' => 'America/New_York',
+            'days' => [
+                ['date' => '2027-01-12'],
+                ['date' => '2027-01-13', 'start_time' => '10:00', 'end_time' => '11:00'],
+            ],
+        ])->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'event' => 'new-york-multi-day-id',
+    ]))->streamedContent();
+
+    $this->assertStringContainsString('DTSTART;VALUE=DATE:20270112', $content);
+    $this->assertStringContainsString('DTEND;VALUE=DATE:20270113', $content);
+    $this->assertStringContainsString('DTSTART;TZID=America/New_York:20270113T100000', $content);
+});
+
+test('throws 404 error when event is a draft', function () {
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    Entry::find('the-id')->published(false)->save();
+
+    $this->get(route('statamic.events.ics.show', ['event' => 'the-id']))->assertNotFound();
+
+    $this->get(route('statamic.events.ics.show', [
+        'date' => now()->toDateString(),
+        'event' => 'the-id',
+    ]))->assertNotFound();
+});
+
+test('throws 404 error when event is scheduled', function () {
+    Carbon::setTestNow(now()->setTimeFromTimeString('10:00'));
+
+    $this->collection->dated(true)->futureDateBehavior('private')->save();
+
+    Blink::flush();
+
+    Entry::find('the-id')->date(now()->addWeek())->save();
+
+    $this->get(route('statamic.events.ics.show', ['event' => 'the-id']))->assertNotFound();
+
+    $this->get(route('statamic.events.ics.show', [
+        'date' => now()->toDateString(),
+        'event' => 'the-id',
+    ]))->assertNotFound();
 });
