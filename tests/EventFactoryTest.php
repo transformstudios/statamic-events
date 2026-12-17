@@ -4,6 +4,7 @@ namespace TransformStudios\Events\Tests;
 
 use Illuminate\Support\Carbon;
 use Statamic\Facades\Entry;
+use Statamic\Facades\Site;
 use TransformStudios\Events\EventFactory;
 use TransformStudios\Events\Types\MultiDayEvent;
 use TransformStudios\Events\Types\RecurringEvent;
@@ -23,6 +24,23 @@ test('can create correct event type', function (string $class, array $data) {
         ->data($data);
 
     expect(EventFactory::createFromEntry($entry))->toBeInstanceOf($class);
+})->with('provideEventData');
+
+test('localized events get the event type of their origin', function (string $class, array $data) {
+    Site::setSites([
+        'default' => ['name' => 'English', 'locale' => 'en_US', 'url' => '/'],
+        'ar' => ['name' => 'Arabic', 'locale' => 'ar', 'url' => '/ar/'],
+    ]);
+
+    $this->collection->sites(['default', 'ar'])->save();
+
+    $origin = Entry::make()
+        ->collection('events')
+        ->locale('default')
+        ->data($data);
+    $origin->save();
+
+    expect(EventFactory::getTypeClass($origin->makeLocalization('ar')))->toEqual($class);
 })->with('provideEventData');
 
 dataset('provideEventData', function () {
