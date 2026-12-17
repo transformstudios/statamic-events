@@ -55,6 +55,36 @@ test('includes localized events that inherit start_date from the origin', functi
         ->and($occurrences->first()->start->toDateString())->toBe('2026-08-31');
 });
 
+test('localized events use the timezone of the origin', function () {
+    $origin = Entry::make()
+        ->collection('events')
+        ->locale('default')
+        ->slug('art-collective')
+        ->data([
+            'title' => 'Collective Art Activities',
+            'start_date' => '2026-08-31',
+            'start_time' => '14:00',
+            'end_time' => '16:00',
+            'timezone' => 'America/Los_Angeles',
+        ]);
+    $origin->save();
+
+    $origin->makeLocalization('ar')->save();
+
+    Site::setCurrent('ar');
+
+    $occurrence = Events::fromCollection('events')
+        ->site('ar')
+        ->between(
+            CarbonImmutable::parse('2026-08-31')->startOfDay(),
+            CarbonImmutable::parse('2026-08-31')->endOfDay()
+        )
+        ->first();
+
+    expect($occurrence->locale())->toBe('ar')
+        ->and($occurrence->start->toIso8601String())->toBe('2026-08-31T21:00:00+00:00');
+});
+
 test('still drops localized events whose origin start date is in the past', function () {
     $origin = Entry::make()
         ->collection('events')
