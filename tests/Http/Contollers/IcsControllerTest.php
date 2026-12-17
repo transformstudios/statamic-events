@@ -663,7 +663,7 @@ test('recurring event ics carries the event timezone', function () {
     ]))->streamedContent();
 
     $this->assertStringContainsString('DTSTART;TZID=America/New_York:20270112T100000', $content);
-    $this->assertStringContainsString('RRULE:FREQ=DAILY;UNTIL=20270115T045959Z;INTERVAL=1', $content);
+    $this->assertStringContainsString('RRULE:FREQ=DAILY;INTERVAL=1;UNTIL=20270115T045959Z', $content);
 });
 
 test('all day event ics uses floating dates', function () {
@@ -685,6 +685,27 @@ test('all day event ics uses floating dates', function () {
 
     $this->assertStringContainsString('DTSTART;VALUE=DATE:20270112', $content);
     $this->assertStringContainsString('DTEND;VALUE=DATE:20270113', $content);
+});
+
+test('all day recurring event ics ends on a date', function () {
+    Entry::make()
+        ->collection('events')
+        ->slug('all-day-recurring')
+        ->id('all-day-recurring-id')
+        ->data([
+            'title' => 'All Day Recurring',
+            'start_date' => '2027-01-12',
+            'end_date' => '2027-01-26',
+            'all_day' => true,
+            'recurrence' => 'weekly',
+            'timezone' => 'America/New_York',
+        ])->save();
+
+    $content = $this->get(route('statamic.events.ics.show', [
+        'event' => 'all-day-recurring-id',
+    ]))->streamedContent();
+
+    $this->assertStringContainsString("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20270126\r\n", $content);
 });
 
 test('multi-day ics uses floating dates for all day days only', function () {

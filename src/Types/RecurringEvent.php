@@ -7,7 +7,6 @@ use Illuminate\Support\Arr;
 use RRule\RRule;
 use RRule\RRuleInterface;
 use Spatie\IcalendarGenerator\Enums\RecurrenceFrequency;
-use Spatie\IcalendarGenerator\ValueObjects\RRule as ICalendarRule;
 
 class RecurringEvent extends Event
 {
@@ -30,7 +29,7 @@ class RecurringEvent extends Event
             return [];
         }
 
-        return [$event->rrule($this->spatieRule())];
+        return [$event->rruleAsString($this->icsRule())];
     }
 
     protected function rule(bool $useEnd = false): RRuleInterface
@@ -75,6 +74,23 @@ class RecurringEvent extends Event
         };
     }
 
+    // Built by hand: spatie only writes a UTC UNTIL from 3.3.6, which needs PHP 8.4.
+    private function icsRule(): string
+    {
+        $rule = [
+            'FREQ' => $this->frequencyToRecurrence()->value,
+            'INTERVAL' => $this->interval(),
+        ];
+
+        if ($end = $this->end_date) {
+            $until = CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay();
+
+            $rule['UNTIL'] = $this->isAllDay() ? $until->format('Ymd') : $until->utc()->format('Ymd\THis\Z');
+        }
+
+        return collect($rule)->map(fn (string|int $value, string $key) => "{$key}={$value}")->implode(';');
+    }
+
     private function periodToFrequency(): int
     {
         return match ($this->period->value()) {
@@ -84,17 +100,5 @@ class RecurringEvent extends Event
             'years' => RRule::YEARLY,
             default => RRule::DAILY
         };
-    }
-
-    private function spatieRule(): ICalendarRule
-    {
-        $rule = ICalendarRule::frequency($this->frequencyToRecurrence())
-            ->interval($this->interval());
-
-        if ($end = $this->end_date) {
-            $rule->until(CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay());
-        }
-
-        return $rule;
     }
 }
