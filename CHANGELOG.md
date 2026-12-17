@@ -1,5 +1,16 @@
 # Changelog
 
+## v7.0.1 - 2026-12-17
+
+### 🐛 Fixed
+
+- Type localized events from their origin's data [@edalzell](https://github.com/edalzell) (#261)
+
+### 🧰 Maintenance
+
+- Read raw timezone instead of augmenting the dictionary [@edalzell](https://github.com/edalzell) (#260)
+- Read raw values in event types instead of augmenting [@edalzell](https://github.com/edalzell) (#262)
+
 ## v7.0.0 - 2026-12-17
 
 ### 🚀 New
