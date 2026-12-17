@@ -1,5 +1,17 @@
 # Changelog
 
+## v6.2.4 - 2026-12-17
+
+### 🐛 Fixed
+
+- Apply exclude dates in the recurring event rule [@edalzell](https://github.com/edalzell) (#251)
+- Write BYDAY, EXDATE and first-occurrence DTSTART in recurring ICS [@edalzell](https://github.com/edalzell) (#250)
+- Write ICS times with the event timezone [@edalzell](https://github.com/edalzell) (#247)
+
+### 🧰 Maintenance
+
+- Pin dates in cross-timezone occurrence test [@edalzell](https://github.com/edalzell) (#248)
+
 ## v6.2.3 - 2026-12-16
 
 ### 🐛 Fixed
