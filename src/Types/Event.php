@@ -5,6 +5,7 @@ namespace TransformStudios\Events\Types;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
+use DateTimeZone;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use RRule\RRuleInterface;
@@ -197,7 +198,11 @@ abstract class Event
 
     protected function timezoneName(): string
     {
-        return Arr::get($this->timezone->data(), 'name') ?? Events::defaultTimezone();
+        if (in_array($timezone = $this->event->value('timezone'), DateTimeZone::listIdentifiers(), true)) {
+            return $timezone;
+        }
+
+        return Events::defaultTimezone();
     }
 
     protected function withDates(
