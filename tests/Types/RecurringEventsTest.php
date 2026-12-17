@@ -4,7 +4,6 @@ namespace TransformStudios\Events\Tests\Types;
 
 use Carbon\Carbon;
 use Spatie\IcalendarGenerator\Components\Calendar;
-use Statamic\Contracts\Entries\Entry as EntryContract;
 use Statamic\Facades\Entry;
 use TransformStudios\Events\EventFactory;
 use TransformStudios\Events\Events;
@@ -117,7 +116,8 @@ test('recurring ics starts on the first occurrence when the start date is not on
 test('occurrences skip exclude dates', function () {
     $dates = officeHours()
         ->occurrencesBetween('2027-01-01', '2027-12-31')
-        ->map(fn (EntryContract $occurrence) => $occurrence->start->toDateString());
+        ->map->start
+        ->map->toDateString();
 
     expect($dates)->toHaveCount(11)->not->toContain('2027-08-10');
 });
