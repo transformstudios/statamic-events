@@ -36,28 +36,31 @@ abstract class Event
 
     public function endTime(): string
     {
-        return $this->end_time ?? now()->endOfDay()->toTimeString();
+        return $this->event->value('end_time') ?? now()->endOfDay()->toTimeString();
     }
 
     public function hasEndTime(): bool
     {
-        return boolval($this->end_time);
+        return boolval($this->event->value('end_time'));
     }
 
     public function isAllDay(): bool
     {
-        return boolval($this->all_day);
+        return boolval($this->event->value('all_day'));
     }
 
     public function isMultiDay(): bool
     {
-        return boolval(($this->multi_day || $this->recurrence?->value() === 'multi_day') && ! empty($this->days));
+        if (! $this->event->value('multi_day') && $this->event->value('recurrence') !== 'multi_day') {
+            return false;
+        }
+
+        return ! empty($this->event->value('days'));
     }
 
     public function isRecurring(): bool
     {
-        // this is a select field so you have to get its value
-        return match ($this->recurrence?->value()) {
+        return match ($this->event->value('recurrence')) {
             'daily', 'weekly', 'monthly', 'yearly', 'every' => true,
             default => false,
         };
@@ -82,19 +85,19 @@ abstract class Event
 
     public function startTime(): string
     {
-        return $this->start_time ?? now()->startOfDay()->toTimeString('second');
+        return $this->event->value('start_time') ?? now()->startOfDay()->toTimeString('second');
     }
 
     public function start(): CarbonImmutable
     {
-        return CarbonImmutable::parse($this->start_date)
+        return CarbonImmutable::parse($this->event->value('start_date'))
             ->shiftTimezone($this->timezoneName())
             ->setTimeFromTimeString($this->startTime());
     }
 
     public function end(): CarbonImmutable
     {
-        return CarbonImmutable::parse($this->start_date)
+        return CarbonImmutable::parse($this->event->value('start_date'))
             ->shiftTimezone($this->timezoneName())
             ->setTimeFromTimeString($this->endTime());
     }
