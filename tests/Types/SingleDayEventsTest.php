@@ -184,7 +184,7 @@ it('retrieves occurrences that span days in different timezone than event', func
     $entry = Entry::make()
         ->collection('events')
         ->data([
-            'start_date' => now()->toDateString(),
+            'start_date' => '2026-03-26',
             'timezone' => 'America/Los_Angeles',
             'start_time' => '05:00',
             'end_time' => '23:00',
@@ -192,8 +192,8 @@ it('retrieves occurrences that span days in different timezone than event', func
 
     expect(EventFactory::createFromEntry($entry))->occurrencesBetween($from, $to)->toHaveCount($count);
 })->with([
-    [now()->startOfDay(), now()->endOfDay()->addDay(), 1],
-    [now()->startOfDay(), now()->endOfDay(), 1],
+    [CarbonImmutable::parse('2026-03-26 00:00'), CarbonImmutable::parse('2026-03-27 23:59:59'), 1],
+    [CarbonImmutable::parse('2026-03-26 00:00'), CarbonImmutable::parse('2026-03-26 23:59:59'), 1],
 ]);
 
 test('evening event is still upcoming after the utc date rolls over', function () {

@@ -3,11 +3,12 @@
 namespace TransformStudios\Events\Types;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use RRule\RRule;
-use RRule\RRuleInterface;
-use Spatie\IcalendarGenerator\Enums\RecurrenceFrequency;
-use Spatie\IcalendarGenerator\ValueObjects\RRule as ICalendarRule;
+use RRule\RSet;
+use Statamic\Fields\Values;
 
 class RecurringEvent extends Event
 {
@@ -26,17 +27,26 @@ class RecurringEvent extends Event
      */
     public function toICalendarEvents(): array
     {
-        if (! $event = $this->toICalendarEvent($this->start())) {
+        $rule = $this->rule();
+
+        // DTSTART must be the first occurrence, which start_date isn't when specific_days or exclude_dates skip it.
+        if (is_null($first = $rule[0])) {
             return [];
         }
 
-        return [$event->rrule($this->spatieRule())];
+        return [
+            $this->decorate($this->buildICalendarEvent(CarbonImmutable::instance($first)))
+                ->rruleAsString($this->icsRule($rule))
+                ->doNotRepeatOn($this->icsExcludedDates($rule), withTime: ! $this->isAllDay()),
+        ];
     }
 
-    protected function rule(bool $useEnd = false): RRuleInterface
+    protected function rule(bool $useEnd = false): RSet
     {
+        $dtstart = $useEnd ? $this->end() : $this->start();
+
         $rule = [
-            'dtstart' => $useEnd ? $this->end() : $this->start(),
+            'dtstart' => $dtstart,
             'freq' => $this->frequency(),
             'interval' => $this->interval(),
         ];
@@ -45,11 +55,17 @@ class RecurringEvent extends Event
             $rule['until'] = CarbonImmutable::parse($end)->shiftTimezone($this->timezoneName())->endOfDay();
         }
 
-        if (! empty($days = $this->onSpecificDays())) {
-            $rule['byday'] = Arr::pluck($days, 'rrule');
+        if (! empty($days = Arr::pluck($this->onSpecificDays(), 'rrule'))) {
+            $rule['byday'] = $days;
         }
 
-        return new RRule($rule);
+        return tap(
+            (new RSet)->addRRule($rule),
+            fn (RSet $rset) => collect($this->exclude_dates)
+                ->filter->date
+                ->map(fn (Values $dateRow) => $this->toCarbonImmutable($dateRow->date)->setTimeFrom($dtstart))
+                ->each(fn (CarbonImmutable $date) => $rset->addExDate($date))
+        );
     }
 
     private function frequency(): int
@@ -64,15 +80,35 @@ class RecurringEvent extends Event
         };
     }
 
-    private function frequencyToRecurrence(): RecurrenceFrequency
+    private function icsExcludedDates(RSet $rule): array
     {
-        return match ($this->frequency()) {
-            RRule::DAILY => RecurrenceFrequency::Daily,
-            RRule::WEEKLY => RecurrenceFrequency::Weekly,
-            RRule::MONTHLY => RecurrenceFrequency::Monthly,
-            RRule::YEARLY => RecurrenceFrequency::Yearly,
-            default => RecurrenceFrequency::Daily
-        };
+        return collect($rule->getExDates())
+            ->map(fn (DateTimeInterface $date) => CarbonImmutable::instance($date))
+            // RFC 5545: DATE values take no TZID, and spatie only leaves it off for UTC.
+            ->when($this->isAllDay(), fn (Collection $dates) => $dates->map->shiftTimezone('UTC'))
+            ->all();
+    }
+
+    // Built by hand: spatie only writes a UTC UNTIL from 3.3.6, which needs PHP 8.4.
+    private function icsRule(RSet $rule): string
+    {
+        $parts = $rule->getRRules()[0]->getRule();
+
+        return collect([
+            'FREQ' => collect(RRule::FREQUENCIES)->search($parts['FREQ']),
+            'INTERVAL' => $parts['INTERVAL'],
+            'BYDAY' => implode(',', $parts['BYDAY'] ?? []),
+            'UNTIL' => $this->icsUntil($parts['UNTIL']),
+        ])->filter()->map(fn (string|int $value, string $key) => "{$key}={$value}")->implode(';');
+    }
+
+    private function icsUntil(?CarbonImmutable $until): ?string
+    {
+        if (is_null($until)) {
+            return null;
+        }
+
+        return $this->isAllDay() ? $until->format('Ymd') : $until->utc()->format('Ymd\THis\Z');
     }
 
     private function periodToFrequency(): int
@@ -84,17 +120,5 @@ class RecurringEvent extends Event
             'years' => RRule::YEARLY,
             default => RRule::DAILY
         };
-    }
-
-    private function spatieRule(): ICalendarRule
-    {
-        $rule = ICalendarRule::frequency($this->frequencyToRecurrence())
-            ->interval($this->interval());
-
-        if ($end = $this->end_date) {
-            $rule->until(CarbonImmutable::parse($end)->endOfDay());
-        }
-
-        return $rule;
     }
 }
